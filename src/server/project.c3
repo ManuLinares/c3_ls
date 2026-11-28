@@ -587,10 +587,11 @@ fn void LspProject.update(&self)
 	if (self.process_queue.is_empty()) return;
 
 	// A file queued several times, as by edits waiting to be analyzed, is processed once with its latest entry.
+	sz queue_len = self.process_queue.len();
 	List{FileInput} latest;
-	latest.tinit();
+	latest.tinit(queue_len);
 	HashSet{String} queued;
-	queued.tinit();
+	queued.tinit(queue_len);
 	foreach_r (f : self.process_queue)
 	{
 		if (queued.add(f.path.len > 0 ? f.path : f.uri)) latest.push(f);
