@@ -170,6 +170,27 @@ class LspSession:
             "contentChanges": [{"text": content}],
         })
 
+    def change_document_range(
+        self,
+        uri: str,
+        start_line: int,
+        start_char: int,
+        end_line: int,
+        end_char: int,
+        text: str,
+        version: int,
+    ):
+        self.notify("textDocument/didChange", {
+            "textDocument": {"uri": uri, "version": version},
+            "contentChanges": [{
+                "range": {
+                    "start": {"line": start_line, "character": start_char},
+                    "end": {"line": end_line, "character": end_char},
+                },
+                "text": text,
+            }],
+        })
+
     def save_document(self, uri: str):
         self.notify("textDocument/didSave", {
             "textDocument": {"uri": uri}
@@ -489,6 +510,81 @@ def compute_distribution(samples: list[float]) -> dict[str, float]:
     }
 
 
+DEFAULT_BURST_SNIPPET = (
+    "\nfn int _bench_tmp(int a, int b) {\n"
+    "\tint sum = a + b;\n"
+    "\tfor (int i = 0; i < 4; i++) sum += i;\n"
+    "\treturn sum;\n"
+    "}\n"
+)
+
+EVERYTHING_MID_SNIPPET = (
+    "\n\tVector2D v_bench = { 1.0f, 2.0f };\n"
+    "\tVector2D v_sum = v_bench + (Vector2D){ 3.0f, 4.0f };\n"
+    "\tfloat dist = v_sum.x + plyr.base.x + rec.id;\n"
+    "\tGenericStack{int} bench_stack;\n"
+    "\tbench_stack.push((int)dist);\n"
+    "\t(void)bench_stack;\n"
+)
+
+
+def find_insert_pos(content: str, marker: str | None = None) -> tuple[int, int]:
+    lines = content.split("\n")
+    if marker:
+        for idx, line in enumerate(lines):
+            if marker in line:
+                return idx, len(line)
+    # Prefer a blank line near the middle of the file
+    mid = len(lines) // 2
+    for offset in range(len(lines)):
+        for cand in (mid + offset, mid - offset):
+            if 0 <= cand < len(lines) and lines[cand].strip() == "":
+                return cand, len(lines[cand])
+    return len(lines) - 1, len(lines[-1])
+
+
+def run_typing_and_backspace_burst(
+    session: LspSession,
+    uri: str,
+    base_content: str,
+    version: int,
+    snippet: str = DEFAULT_BURST_SNIPPET,
+    marker: str | None = None,
+    timeout: float = 3.0,
+) -> tuple[int, float, bool, float, bool]:
+    """
+    Simulates rapid incremental multi-line typing followed by a rapid backspace burst.
+    Returns: (next_version, type_lat_ms, type_ok, backspace_lat_ms, backspace_ok)
+    """
+    cur_line, cur_char = find_insert_pos(base_content, marker=marker)
+    edits: list[tuple[int, int, int, int]] = []
+
+    # 1. Rapid typing burst (char-by-char incremental inserts)
+    t0 = time.perf_counter_ns()
+    for ch in snippet:
+        version += 1
+        prev_line, prev_char = cur_line, cur_char
+        session.change_document_range(uri, prev_line, prev_char, prev_line, prev_char, ch, version)
+        if ch == "\n":
+            cur_line += 1
+            cur_char = 0
+        else:
+            cur_char += 1
+        edits.append((prev_line, prev_char, cur_line, cur_char))
+    _, _, type_ok = session.request("textDocument/documentSymbol", {"textDocument": {"uri": uri}}, timeout=timeout)
+    type_lat_ms = (time.perf_counter_ns() - t0) / 1_000_000.0
+
+    # 2. Rapid backspace burst (char-by-char incremental deletes across lines and broken syntax)
+    t1 = time.perf_counter_ns()
+    for prev_line, prev_char, end_line, end_char in reversed(edits):
+        version += 1
+        session.change_document_range(uri, prev_line, prev_char, end_line, end_char, "", version)
+    _, _, bs_ok = session.request("textDocument/documentSymbol", {"textDocument": {"uri": uri}}, timeout=timeout)
+    bs_lat_ms = (time.perf_counter_ns() - t1) / 1_000_000.0
+
+    return version, type_lat_ms, type_ok, bs_lat_ms, bs_ok
+
+
 def make_churn_source(iteration: int) -> str:
     return (
         f"module bench_{iteration % 5};\n"
@@ -798,11 +894,81 @@ def main():
         }
 
     # ------------------------------------------------------------------------
-    # Overall Suite Verdict
+    # Overall Suite Verdict (original phases only, for direct comparability)
     # ------------------------------------------------------------------------
     total_elapsed = time.time() - suite_start
     overall_throughput = total_ops_counter / total_elapsed if total_elapsed > 0 else 0
     mem_ok = endurance_results.get("net_growth_kb", 0) <= 10_000
+
+    # ------------------------------------------------------------------------
+    # Incremental Typing & Backspace Bursts (isolated from baseline metrics)
+    # ------------------------------------------------------------------------
+    burst_measurements: dict[str, list[float]] = {
+        "didChange (rapid typing)": [],
+        "didChange (backspace)": [],
+        "1everything (typing)": [],
+        "1everything (backspace)": [],
+    }
+    burst_session = LspSession(args.bin, args.root)
+    for f in files:
+        burst_session.open_document(f.uri, f.content)
+    time.sleep(0.3)
+
+    burst_versions: dict[str, int] = {f.uri: 1 for f in files}
+    for _ in range(args.rounds):
+        for f in files:
+            is_everything = f.rel_path.endswith("1everything.c3")
+            burst_snippet = EVERYTHING_MID_SNIPPET if is_everything else DEFAULT_BURST_SNIPPET
+            burst_marker = "BaseEntity truncated_entity = plyr;" if is_everything else None
+            burst_reps = 5 if is_everything else 1
+            type_key = "1everything (typing)" if is_everything else "didChange (rapid typing)"
+            bs_key = "1everything (backspace)" if is_everything else "didChange (backspace)"
+            for _ in range(burst_reps):
+                ver, type_lat, type_ok, bs_lat, bs_ok = run_typing_and_backspace_burst(
+                    burst_session,
+                    f.uri,
+                    f.content,
+                    burst_versions[f.uri],
+                    snippet=burst_snippet,
+                    marker=burst_marker,
+                    timeout=args.timeout,
+                )
+                burst_versions[f.uri] = ver
+                if not type_ok:
+                    hang_counter += 1
+                    anomalies.append(f"HANG: {type_key} on {f.rel_path}")
+                else:
+                    burst_measurements[type_key].append(type_lat)
+                if not bs_ok:
+                    hang_counter += 1
+                    anomalies.append(f"HANG: {bs_key} on {f.rel_path}")
+                else:
+                    burst_measurements[bs_key].append(bs_lat)
+    burst_session.close()
+
+    print("\n[Incremental Typing & Backspace Bursts]")
+    print("-" * 105)
+    print(f"{'Endpoint':<26} {'Calls':>6} {'Min':>9} {'Mean':>9} {'p50':>9} {'p90':>9} {'p95':>9} {'p99':>9} {'Max':>9}  {'SLA':>4}")
+    print("-" * 105)
+    for name, samples in burst_measurements.items():
+        dist = compute_distribution(samples)
+        stats_summary[name] = dist
+        if dist["count"] == 0:
+            continue
+        sla_met = dist["p95"] <= args.sla
+        sla_mark = "\033[92mPASS\033[0m" if sla_met else "\033[93mWARN\033[0m"
+        print(
+            f"{name:<26} {dist['count']:>6} "
+            f"{dist['min']:>7.2f}ms "
+            f"{dist['mean']:>7.2f}ms "
+            f"{dist['p50']:>7.2f}ms "
+            f"{dist['p90']:>7.2f}ms "
+            f"{dist['p95']:>7.2f}ms "
+            f"{dist['p99']:>7.2f}ms "
+            f"{dist['max']:>7.2f}ms  "
+            f"{sla_mark}"
+        )
+    print("-" * 105)
 
     print("\n" + "=" * 105)
     print("                                      Benchmark Summary")
