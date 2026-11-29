@@ -231,3 +231,39 @@ fn void folding_time_grows_linearly() @test
 	double ratio = (double)large / (double)small;
 	assert(ratio < 8.0, "4x input took %.1fx time (%s -> %s)", ratio, small, large);
 }
+
+<* Best of 5 timings of re-registering a small file next to `others` files declaring other names. *>
+fn NanoDuration time_reregistering_with_unrelated_files(int others)
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+	for (int i = 0; i < others; i++)
+	{
+		DString src = dstring::temp();
+		src.appendf("module other%d;\n", i);
+		for (int j = 0; j < 40; j++) src.appendf("struct Thing%d { int x; }\nfn Thing%d g%d(Thing%d t) { return t; }\nfn void Thing%d.m(&self) {}\n", j, j, j, j, j);
+		proj.workspace.parse_and_register_file(string::tformat("/virtual/other%d.c3", i), src.str_view());
+	}
+	String path = "/virtual/small.c3";
+	String src = "module small;\nstruct Item { int x; }\nfn void Item.m(&self) {}\nfn void f() {}\n";
+	proj.workspace.parse_and_register_file(path, src);
+
+	NanoDuration best = (NanoDuration)long::max;
+	for (int r = 0; r < 5; r++)
+	{
+		Clock start = clock::now();
+		proj.workspace.parse_and_register_file(path, src);
+		NanoDuration elapsed = start.mark();
+		if (elapsed < best) best = elapsed;
+	}
+	return best;
+}
+
+fn void reregistering_time_ignores_unrelated_files() @test
+{
+	NanoDuration small = time_reregistering_with_unrelated_files(50);
+	NanoDuration large = time_reregistering_with_unrelated_files(200);
+	double ratio = (double)large / (double)small;
+	assert(ratio < 2.0, "4x unrelated files took %.1fx time (%s -> %s)", ratio, small, large);
+}

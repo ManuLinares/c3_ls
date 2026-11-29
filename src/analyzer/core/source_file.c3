@@ -26,6 +26,8 @@ fn SourceFile* create(AnalyzerContext* context, String buffer, String path, Allo
 	source_file.lexer = lexer;
 
 	source_file.identifiers.init(&source_file.arena);
+	source_file.registrations.init(&source_file.arena);
+	source_file.modules.init(&source_file.arena);
 	foreach (tok : lexer.tokens)
 	{
 		if (tok.kind.is_identifier()) source_file.identifiers.add(tok.value);
@@ -62,80 +64,64 @@ fn bool node_in_file(Node** node, any sf) @local => anycast(sf, SourceFile)!!.co
 fn bool decl_in_file(ModuleDecl** decl, any sf) @local => anycast(sf, SourceFile)!!.contains_node((Node*)*decl);
 
 <*
- Removes from the registry map `#map` the entries declared in `sf`, and the
- names left without entries.
+ Removes from the `name` list of the registry map `#map` the entries declared
+ in `sf`, and `name` once it has none left.
 *>
-macro void @drop_entries_of(#map, SourceFile* sf)
+macro void @drop_entries_of(#map, String name, SourceFile* sf)
 {
-	List{String} emptied;
-	emptied.tinit();
-	#map.@each(; name, head)
+	$Typeof(#map.get(name)!!) curr = #map.get(name) ?? null;
+	$Typeof(curr) prev = null;
+	while (curr)
 	{
-		$Typeof(head) prev = null;
-		$Typeof(head) curr = head;
-		while (curr)
+		var next = curr.next;
+		if (!sf.contains_node(curr.node))
 		{
-			$Typeof(head) next = curr.next;
-			if (!sf.contains_node(curr.node))
-			{
-				prev = curr;
-			}
-			else if (prev)
-			{
-				prev.next = next;
-			}
-			else
-			{
-				*#map.get_ref(name)!! = next;
-			}
-			curr = next;
+			prev = curr;
 		}
-		if (!(#map.get(name) ?? null)) emptied.push(name);
-	};
-	foreach (name : emptied) (void)#map.remove(name);
+		else if (prev)
+		{
+			prev.next = next;
+		}
+		else
+		{
+			*#map.get_ref(name)!! = next;
+		}
+		curr = next;
+	}
+	if (!(#map.get(name) ?? null)) (void)#map.remove(name);
 }
 
 fn void unregister_source_file(AnalyzerContext* context, SourceFile* sf)
 {
 	if (!context || !sf) return;
 
-	if (context.registry)
+	if (Registry* reg = context.registry)
 	{
-		Registry* reg = context.registry;
-		@drop_entries_of(reg.functions, sf);
-		@drop_entries_of(reg.types, sf);
-		@drop_entries_of(reg.macros, sf);
-		@drop_entries_of(reg.attrmacros, sf);
-		@drop_entries_of(reg.methods_by_type, sf);
-	}
-
-	context.modules.@each(; mod_name, mod)
-	{
-		if (mod)
+		foreach (r : sf.registrations)
 		{
-			mod.nodes.remove_using_test(&node_in_file, sf);
-			mod.module_decls.remove_using_test(&decl_in_file, sf);
-		}
-	};
-
-	// Clean up any module entry that has no declarations left
-	List{String} empty_mods;
-	empty_mods.tinit();
-	context.modules.@each(; m_name, m)
-	{
-		if (m && m.nodes.len() == 0 && m.module_decls.len() == 0)
-		{
-			empty_mods.push(m_name);
-		}
-	};
-	foreach (m_name : empty_mods)
-	{
-		if (try m = context.modules.get(m_name))
-		{
-			mod::free(context, m);
-			(void)context.modules.remove(m_name);
+			switch (r.map)
+			{
+				case TYPES: @drop_entries_of(reg.types, r.key, sf);
+				case FUNCTIONS: @drop_entries_of(reg.functions, r.key, sf);
+				case MACROS: @drop_entries_of(reg.macros, r.key, sf);
+				case ATTRMACROS: @drop_entries_of(reg.attrmacros, r.key, sf);
+				case METHODS_BY_TYPE: @drop_entries_of(reg.methods_by_type, r.key, sf);
+			}
 		}
 	}
+	sf.registrations.clear();
+
+	foreach (mod : sf.modules)
+	{
+		mod.nodes.remove_using_test(&node_in_file, sf);
+		mod.module_decls.remove_using_test(&decl_in_file, sf);
+		if (mod.nodes.len() == 0 && mod.module_decls.len() == 0)
+		{
+			(void)context.modules.remove(mod.name);
+			mod::free(context, mod);
+		}
+	}
+	sf.modules.clear();
 }
 
 fn void free(AnalyzerContext* context, SourceFile* sf)

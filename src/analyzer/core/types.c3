@@ -17,6 +17,9 @@ struct SourceFile
 	HashSet{String} identifiers; // Every identifier spelled in `content`.
 	<* Features enabled for this file in addition to the context's, such as TESTING in a test file. *>
 	String[] features;
+	<* What `registry::register` added this file's declarations to, so unregistering touches only those. *>
+	List{Registration} registrations;
+	List{Module*} modules;
 }
 
 <*
@@ -136,6 +139,21 @@ struct AttrdefInfo
 	AttrdefInfo* next;
 	String mod;
 	Node* node;
+}
+
+enum RegistryMap
+{
+	TYPES,
+	FUNCTIONS,
+	MACROS,
+	ATTRMACROS,
+	METHODS_BY_TYPE,
+}
+
+struct Registration
+{
+	RegistryMap map;
+	String key;
 }
 
 struct Registry
