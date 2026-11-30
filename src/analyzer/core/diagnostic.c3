@@ -18,12 +18,7 @@ enum DiagnosticLevel : char
 <*
  @param [&in] ctx
 *>
-fn void diagnose(
-AnalyzerContext* ctx,
-Range range,
-DiagnosticLevel level,
-String fmt,
-args...) @format(3) => @pool()
+fn void diagnose(AnalyzerContext* ctx, Range range, DiagnosticLevel level, String fmt, args...) @format(3) => @pool()
 {
 	SourceFile* sf = ctx.current_source_file;
 
