@@ -233,7 +233,7 @@ fn void test_semantic_tokens_module_names_are_namespaces()
 		line += res.data[i];
 		col = res.data[i] == 0 ? col + res.data[i + 1] : res.data[i + 1];
 		String text = lines[line][col : res.data[i + 2]];
-		bool is_namespace = res.data[i + 3] == SemanticTokenType.REGEXP.ordinal;
+		bool is_namespace = res.data[i + 3] == SemanticTokenType.NAMESPACE.ordinal;
 		bool should_be;
 		foreach (n : namespaces) if (text == n) should_be = true;
 		assert(is_namespace == should_be, "%s at %d:%d", text, line, col);

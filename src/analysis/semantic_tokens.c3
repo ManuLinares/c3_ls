@@ -174,12 +174,9 @@ fn SemanticTokensResult? compute_semantic_tokens(LspProject* project, Uri uri)
 					Token next_tok = (i + 1 < sf.lexer.tokens.len()) ? sf.lexer.tokens[i + 1] : tok;
 					Token prev_tok = (i > 0) ? sf.lexer.tokens[i - 1] : tok;
 
-					// A module name is sent as `regexp`, not `namespace` or something proper.
-					// default VS Code themes colour `namespace` like types, and `regexp` is the only standard type with a colour of its own.
-					// Seems nicer
 					if (in_module_path || next_tok.kind == SCOPE)
 					{
-						t_type = REGEXP;
+						t_type = NAMESPACE;
 					}
 					else if (next_tok.kind == LPAREN)
 					{
