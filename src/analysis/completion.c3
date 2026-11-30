@@ -2003,8 +2003,6 @@ fn bool provide_member_access(Context* ctx, List{CompletionItem}* items)
 
 				if (clean_type.len == 0) return false;
 
-				provide_value_properties(ctx, items, type_name);
-
 				HashSet{String} seen_methods;
 				seen_methods.tinit();
 
@@ -2027,11 +2025,14 @@ fn bool provide_member_access(Context* ctx, List{CompletionItem}* items)
 					}
 					else
 					{
+						provide_value_properties(ctx, items, type_name);
 						provide_enum_associated_params(items, type_node, clean_type, ctx.prefix);
 					}
 					provide_methods_for_type(ctx, items, clean_type, &seen_methods);
 					return true;
 				}
+
+				provide_value_properties(ctx, items, type_name);
 
 				if (query::is_vector_type(clean_type))
 				{
