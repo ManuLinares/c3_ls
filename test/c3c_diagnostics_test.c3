@@ -455,3 +455,34 @@ fn void c3c_byte_columns_become_utf16()
 	}
 	unreachable("c3c diagnostic missing");
 }
+
+fn void test_c3c_lsp_output_unescapes_path_and_message()
+{
+	LspWorkspace ws;
+	ws.init(mem);
+	defer ws.free();
+
+	String sample_output = `> BEGINLSP
+> LSPERR|error|"/home/mb/a\x7cb/main.c3"|8|15|14|"@require \"foo > 0, foo < 1000\" violated: \\ \x7c\tx\ny"
+> ENDLSP-ERROR
+`;
+	ws.parse_c3c_lsp_output(sample_output, "/home/mb");
+
+	LspDiagnostic[] diags = ws.get_diagnostics("/home/mb/a|b/main.c3");
+	test::eq(diags.len, 1);
+	test::eq(diags[0].message, "@require \"foo > 0, foo < 1000\" violated: \\ |\tx\ny");
+}
+
+fn void test_c3c_lsp_output_unescapes_windows_message()
+{
+	LspWorkspace ws;
+	ws.init(mem);
+	defer ws.free();
+
+	String sample_output = "> BEGINLSP\r\n> LSPERR|error|\"Z:/proj/main.c3\"|8|15|14|\"@require \\\"foo > 0, foo < 1000\\\" violated.\"\r\n> ENDLSP-ERROR\r\n";
+	ws.parse_c3c_lsp_output(sample_output, "Z:/proj");
+
+	LspDiagnostic[] diags = ws.get_diagnostics("Z:/proj/main.c3");
+	test::eq(diags.len, 1);
+	test::eq(diags[0].message, "@require \"foo > 0, foo < 1000\" violated.");
+}

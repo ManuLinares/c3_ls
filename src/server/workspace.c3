@@ -382,11 +382,9 @@ fn void LspWorkspace.parse_c3c_lsp_output(&self, String output, String root_path
 
 		sz? p2 = rem.index_of_char('|');
 		if (catch p2) continue;
-		String raw_file = rem[:p2].trim();
-		if (raw_file.starts_with("\"") && raw_file.ends_with("\"") && raw_file.len >= 2)
-		{
-			raw_file = raw_file[1 : ^2];
-		}
+		// c3c quotes and escapes the path and the message.
+		String? raw_file = rem[:p2].trim().tunescape(allow_unquoted: true);
+		if (catch raw_file) continue;
 		rem = rem[p2 + 1..];
 
 		sz? p3 = rem.index_of_char('|');
@@ -408,10 +406,8 @@ fn void LspWorkspace.parse_c3c_lsp_output(&self, String output, String root_path
 				raw_msg = raw_msg[p5 + 1..].trim();
 			}
 		}
-		if (raw_msg.starts_with("\"") && raw_msg.ends_with("\"") && raw_msg.len >= 2)
-		{
-			raw_msg = raw_msg[1 : ^2];
-		}
+		String? msg = raw_msg.tunescape(allow_unquoted: true);
+		if (catch msg) continue;
 
 		uint l_num = line_str.to_uint() ?? 0;
 		uint c_num = col_str.to_uint() ?? 0;
@@ -458,7 +454,7 @@ fn void LspWorkspace.parse_c3c_lsp_output(&self, String output, String root_path
 		LspDiagnostic diag = {
 			.range = range,
 			.severity = severity,
-			.message = raw_msg.copy(self.allocator),
+			.message = msg.copy(self.allocator),
 			.source = "c3c"
 		};
 
