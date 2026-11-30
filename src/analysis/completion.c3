@@ -1287,6 +1287,35 @@ fn String active_param_type(Context* ctx, SourceFile* sf, CallTargetInfo info) @
 }
 
 <*
+ Whether the type access `base` of `ctx.sf` stands where a member reference
+ like `Color.hex` is accepted: the initializer of `var $x`, the argument of
+ `$reflect` or of an untyped `$` macro parameter.
+*>
+fn bool takes_member_ref(Context* ctx, String base) @local
+{
+	SourceFile* sf = ctx.sf;
+	Token[] tokens = sf.lexer.tokens.array_view();
+	sz start = base.ptr - sf.content.ptr;
+	sz before = utils::tokens_before(sf, start);
+	if (before >= 3 && tokens[before - 1].kind == EQ && tokens[before - 2].kind == CT_IDENT && tokens[before - 3].kind == VAR) return true;
+	if (before == 0 || (tokens[before - 1].kind != LPAREN && tokens[before - 1].kind != COMMA)) return false;
+
+	CallTargetInfo call = utils::parse_call_context(sf, start);
+	if (!call.in_parens) return false;
+	sz paren = utils::tokens_before(sf, call.open_paren_idx);
+	if (paren > 0 && tokens[paren - 1].kind == CT_REFLECT) return call.active_param == 0;
+
+	if (!ctx.ws || !ctx.ws.ctx) return false;
+	CallTarget target = analysis::call_target_of(ctx.ws.ctx, sf, call);
+	sz index = call.active_param + target.first_param;
+	if (index >= target.params.len) return false;
+	Node* param = target.params[index];
+	if (!param || param.kind != VAR_DECL) return false;
+	VarDecl* decl = param.as(VarDecl);
+	return decl.name.text().starts_with("$") && !@ok(decl.type.get());
+}
+
+<*
  Type expected at the cursor inside an initializer list, or "". Queried at
  the token before the cursor: a list or `.a =` missing its value ends there.
 *>
@@ -2022,6 +2051,7 @@ fn bool provide_member_access(Context* ctx, List{CompletionItem}* items)
 					if (is_type_access)
 					{
 						provide_enum_variants(items, type_node, clean_type, ctx.prefix, false);
+						if (takes_member_ref(ctx, base_id)) provide_enum_associated_params(items, type_node, clean_type, ctx.prefix);
 					}
 					else
 					{
