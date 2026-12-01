@@ -73,3 +73,9 @@ fn void hex_escape_not_reported() @test
 	Diag[] errs = diag_capture::errors_for("module t;\nchar c = '\\x41';\nchar d = '\\x2f';\n");
 	assert(errs.len == 0, "%s", errs);
 }
+
+fn void non_hex_char_escapes_reported() @test
+{
+	Diag[] errs = diag_capture::errors_for("module t;\nuint a = '\\xgh';\nuint b = '\\xg0';\nuint c = '\\x0g';\nuint d = '\\uzzzz';\nuint e = '\\u12g4';\nuint f = '\\Uzzzzzzzz';\nuint g = '\\U0000000g';\n");
+	assert(errs.len == 7, "%s", errs);
+}

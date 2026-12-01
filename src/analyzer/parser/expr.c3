@@ -536,7 +536,7 @@ fn Node* parse_literal_expr(ContextScope scope) => @pool()
 				case 'f':  literal.integer = (uint128)0x0C; break;
 				case 'v':  literal.integer = (uint128)0x0B; break;
 				case 'x':
-					if (clean_char.len < 4)
+					if (clean_char.len < 4 || !clean_char[2].is_xdigit() || !clean_char[3].is_xdigit())
 					{
 						diagnostics::error(ctx.context, token.range, "Malformed hex escape sequence");
 						advance(ctx);
@@ -551,14 +551,26 @@ fn Node* parse_literal_expr(ContextScope scope) => @pool()
 				case 'u':
 				case 'U':
 					sz digits = clean_char[1] == 'u' ? 4 : 8;
-					if (clean_char.len < 2 + digits)
+					uint code_point;
+					bool valid = clean_char.len >= 2 + digits;
+					if (valid)
+					{
+						foreach (c : clean_char[2 : digits])
+						{
+							if (!c.is_xdigit())
+							{
+								valid = false;
+								break;
+							}
+							code_point = code_point << 4 | char.from_hex(c);
+						}
+					}
+					if (!valid)
 					{
 						diagnostics::error(ctx.context, token.range, "Malformed unicode escape sequence");
 						advance(ctx);
 						return ctx.ast.error(start);
 					}
-					uint code_point;
-					foreach (c : clean_char[2 : digits]) code_point = code_point << 4 | char.from_hex(c);
 					literal.integer = (uint128)code_point;
 					break;
 				default:
