@@ -1,5 +1,5 @@
 module lsp::analysis::completion;
-import analyzer::core, analyzer::cursor, analyzer::lexer, analyzer::parser, analyzer::sema, std::collections, lsp, uri;
+import analyzer::core, analyzer::cursor, analyzer::lexer, analyzer::parser, analyzer::sema, std::collections, std::sort, lsp, uri;
 
 enum ScopeKind
 {
@@ -342,7 +342,7 @@ fn void add_symbol_completion(
 		.insertText = insert_text,
 		.insertTextFormat = format,
 		.filterText = filter_text,
-		.sortText = string::tformat("%s_%s", sort_prefix, symbol_name),
+		.sortText = string::tformat("%s%s_%s", sort_prefix, query::is_module_visible_at(ctx.ws.ctx, ctx.sf, ctx.loc, base_identifier) ? "" : "z", symbol_name),
 		.data = data_str,
 		.textEdit = text_edit
 	}
@@ -2785,13 +2785,33 @@ fn bool in_literal(SourceFile* sf, sz offset) @local
 }
 
 <*
+ Most items one completion request returns; the list is incomplete, so
+ clients ask again as the typed prefix narrows it.
+*>
+const MAX_ITEMS = 200;
+
+<*
  Completion items at `pos`, each showing its `detail` on its row.
 *>
 fn CompletionItem[]? resolve(LspProject* project, Uri uri, LspPosition pos, CompletionContext context = {})
 {
 	CompletionItem[] items = collect(project, uri, pos, context)!;
+	if (items.len > MAX_ITEMS)
+	{
+		quicksort(items, &ranked_before);
+		items = items[:MAX_ITEMS];
+	}
 	foreach (&item : items) item.labelDetails.description = item.detail;
 	return items;
+}
+
+<*
+ Client order: by `sortText`, the label when it has none, then by label.
+*>
+fn int ranked_before(CompletionItem* a, CompletionItem* b) @local
+{
+	int order = (a.sortText ?: a.label).compare_to(b.sortText ?: b.label);
+	return order ? order : a.label.compare_to(b.label);
 }
 
 fn CompletionItem[]? collect(LspProject* project, Uri uri, LspPosition pos, CompletionContext context) @local

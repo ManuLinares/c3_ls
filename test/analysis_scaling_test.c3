@@ -1,6 +1,6 @@
 module lsp::analysis_scaling_test;
 
-import lsp, lsp::analysis::completion, lsp::analysis::folding_ranges, uri, std::io, std::time;
+import lsp, lsp::analysis::completion, lsp::analysis::folding_ranges, uri, std::io, std::math, std::time;
 
 <*
  Valid C3 with `n` declarations per kind: struct and function type
@@ -160,7 +160,7 @@ fn NanoDuration time_completion_across_files(int files)
 		Clock start = clock::now();
 		CompletionItem[] items = completion::resolve(&proj, u, { .line = 3, .character = 4 })!!;
 		NanoDuration elapsed = start.mark();
-		assert(items.len >= files, "%d items", items.len);
+		assert(items.len >= math::min(files, completion::MAX_ITEMS), "%d items", items.len);
 		if (elapsed < best) best = elapsed;
 	}
 	return best;
