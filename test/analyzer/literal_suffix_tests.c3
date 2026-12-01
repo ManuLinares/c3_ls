@@ -73,3 +73,16 @@ fn void hex_escape_not_reported() @test
 	Diag[] errs = diag_capture::errors_for("module t;\nchar c = '\\x41';\nchar d = '\\x2f';\n");
 	assert(errs.len == 0, "%s", errs);
 }
+
+fn void invalid_escapes_reported() @test
+{
+	String[*] bad = { `\xgh`, `\xg0`, `\x0g`, `\uzzzz`, `\u12g4`, `\Uzzzzzzzz`, `\U0000000g` };
+	foreach (esc : bad)
+	{
+		Diag[] errs = diag_capture::errors_for(string::tformat("module t;\nuint c = '%s';\nint y = 1;\n", esc));
+		assert(errs.len == 1, "%s: %s", esc, errs);
+		String expected = esc[1] == 'x' ? "Malformed hex escape sequence" : "Malformed unicode escape sequence";
+		assert(errs[0].message == expected, "%s: %s", esc, errs);
+		assert(errs[0].range.start.line == 1, "%s: %s", esc, errs);
+	}
+}
