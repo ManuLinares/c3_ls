@@ -265,6 +265,10 @@ fn Token ParseContext.peek(&self, int pos) @inline
 	return self.lexer.tokens[(sz)self.pos + pos];
 }
 
+<*
+ Ident for `t`, whose text stays in the source buffer the AST is parsed from.
+ @require self.lexer.buffer.ptr <= t.value.ptr && t.value.ptr + t.value.len <= self.lexer.buffer.ptr + self.lexer.buffer.len : "Token text must be in the parsed buffer"
+*>
 fn Ident* ParseContext.ident(&self, Token t) @inline
 {
 	Ident* ident = alloc::new(self.allocator, Ident);
@@ -276,6 +280,9 @@ fn Ident* ParseContext.ident(&self, Token t) @inline
 	return ident;
 }
 
+<*
+ Ident for `str`, copied into the AST's allocator, so `str` may be temporary.
+*>
 fn Ident* ParseContext.ident_string(&self, String str) @inline
 {
 	Ident* ident = alloc::new(self.allocator, Ident);

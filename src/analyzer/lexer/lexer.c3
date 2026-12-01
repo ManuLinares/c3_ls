@@ -858,7 +858,7 @@ fn Token next(Lexer* lexer)
 			.start = lexer.location,
 			.end = lexer.location
 		},
-		.value = "<EOF>"
+		.value = lexer.get_string(lexer.index, 0)
 	};
 }
 
