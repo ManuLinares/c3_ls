@@ -79,3 +79,13 @@ fn void non_hex_char_escapes_reported() @test
 	Diag[] errs = diag_capture::errors_for("module t;\nuint a = '\\xgh';\nuint b = '\\xg0';\nuint c = '\\x0g';\nuint d = '\\uzzzz';\nuint e = '\\u12g4';\nuint f = '\\Uzzzzzzzz';\nuint g = '\\U0000000g';\n");
 	assert(errs.len == 7, "%s", errs);
 }
+
+fn void unicode_char_escape_with_extra_characters_reported() @test
+{
+	foreach (esc : (String[]){ `\u00e9X`, `\U0001F600X` })
+	{
+		Diag[] errs = diag_capture::errors_for(string::tformat("module t;\nuint c = '%s';\nint y = 1;\n", esc));
+		assert(errs.len == 1, "%s: %s", esc, errs);
+		test::eq(errs[0].message, string::tformat("Character literals with '\\%c' can only contain one character, please remove this one.", esc[1]));
+	}
+}

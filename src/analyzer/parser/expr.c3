@@ -571,6 +571,12 @@ fn Node* parse_literal_expr(ContextScope scope) => @pool()
 						advance(ctx);
 						return ctx.ast.error(start);
 					}
+					if (clean_char.len > 2 + digits)
+					{
+						diagnostics::error(ctx.context, token.range, "Character literals with '\\%c' can only contain one character, please remove this one.", clean_char[1]);
+						advance(ctx);
+						return ctx.ast.error(start);
+					}
 					literal.integer = (uint128)code_point;
 					break;
 				default:
