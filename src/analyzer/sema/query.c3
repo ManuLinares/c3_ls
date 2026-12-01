@@ -39,6 +39,17 @@ fn bool opens_scope(NodeKind kind)
 	}
 }
 
+<*
+ Runs `@body` with `decl` marked as resolving, unless it already is.
+*>
+macro @resolving(Node* decl; @body) @local
+{
+	if (decl.flags.is_resolving) return;
+	decl.flags.is_resolving = true;
+	defer decl.flags.is_resolving = false;
+	@body();
+}
+
 fn ChildVisitResult find_local_decl_callback(Node* c, Node* p, void* user_data)
 {
 	if (!c || c.kind == ERROR) return CONTINUE;
@@ -69,7 +80,7 @@ fn ChildVisitResult find_local_decl_callback(Node* c, Node* p, void* user_data)
 					}
 					else if (try init_expr = vd.init_expr.get())
 					{
-						ctx.found_type = type_of(ctx.context, ctx.sf, init_expr);
+						@resolving(c) { ctx.found_type = type_of(ctx.context, ctx.sf, init_expr); };
 					}
 					return BREAK;
 				}
@@ -87,8 +98,7 @@ fn ChildVisitResult find_local_decl_callback(Node* c, Node* p, void* user_data)
 				}
 				else if (try init = te.init.get())
 				{
-					String itype = type_of(ctx.context, ctx.sf, init);
-					ctx.found_type = itype.trim_right("?*& \t");
+					@resolving(c) { ctx.found_type = type_of(ctx.context, ctx.sf, init).trim_right("?*& \t"); };
 				}
 				return BREAK;
 			}
@@ -133,8 +143,12 @@ fn String foreach_binding_type(AnalyzerContext* context, SourceFile* sf, Foreach
 	VarDecl* vd = binding.as(VarDecl);
 	if (try type = vd.type.get()) return cursor::instance_name(type);
 	if (fst.index.is(binding)) return "sz";
-	String element = element_type(context, sf, type_of(context, sf, fst.enumeration), fst.enumeration.range.start);
-	return fst.value_by_ref && element.len ? string::tformat("%s*", element) : element;
+	@resolving(binding)
+	{
+		String element = element_type(context, sf, type_of(context, sf, fst.enumeration), fst.enumeration.range.start);
+		return fst.value_by_ref && element.len ? string::tformat("%s*", element) : element;
+	};
+	return "";
 }
 
 fn Node*? find_local_decl_in_file(SourceFile* sf, String name, String* out_type = null, AnalyzerContext* context = null, Location loc = { -1, -1 })
@@ -1105,13 +1119,16 @@ fn Node*? find_member_in_type(AnalyzerContext* context, String type_name, String
 
 	Node* type_node = find_type_node_in_context(context, sf, clean_type, loc) ?? find_type_node_in_context(context, null, clean_type)!;
 
-	List{Node*} variants;
-	variants.tinit();
-	usable_variants(context, sf, loc, type_node, &variants);
-	foreach (variant : variants)
+	@resolving(type_node)
 	{
-		if (try member = member_of_type_node(context, variant, type_name, clean_type, member_name, sf, loc)) return member;
-	}
+		List{Node*} variants;
+		variants.tinit();
+		usable_variants(context, sf, loc, type_node, &variants);
+		foreach (variant : variants)
+		{
+			if (try member = member_of_type_node(context, variant, type_name, clean_type, member_name, sf, loc)) return member;
+		}
+	};
 	return NOT_FOUND~;
 }
 
@@ -1189,7 +1206,7 @@ fn String type_of_symbol(AnalyzerContext* context, SourceFile* sf, Node* sym, Lo
 				}
 				if (try init_expr = vd.init_expr.get())
 				{
-					return type_of(context, sf, init_expr, loc);
+					@resolving(sym) { return type_of(context, sf, init_expr, loc); };
 				}
 			}
 		case STRUCT_DECL:
@@ -1212,7 +1229,7 @@ fn String type_of_symbol(AnalyzerContext* context, SourceFile* sf, Node* sym, Lo
 				Ident* ident = alias_target.kind == IDENT_EXPR ? alias_target.as(IdentExpr).ident : null;
 				if (try target = resolve_name(context, alias_sf, alias_target, null, ident ? ident.range.start : alias_target.range.start) && target != sym)
 				{
-					return type_of_symbol(context, alias_sf, target);
+					@resolving(sym) { return type_of_symbol(context, alias_sf, target); };
 				}
 			}
 		default:

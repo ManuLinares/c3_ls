@@ -42,6 +42,8 @@ bitstruct NodeFlags : ushort
 	bool has_error;
 	<* Made by the parser, with no source text of its own. *>
 	bool is_synthetic;
+	<* Its type is being inferred; reaching it again is a cycle. *>
+	bool is_resolving;
 }
 
 struct Node
