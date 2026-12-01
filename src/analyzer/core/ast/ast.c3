@@ -64,6 +64,7 @@ macro Node.as(&self, $Type) => ($Type*)self;
 struct Ast
 {
 	Allocator allocator;
+	<* Every allocated node; filled only in test builds. *>
 	List{Node*} nodes;
 	List{Node*} statements;
 	List{sz} module_decls;
@@ -93,7 +94,9 @@ macro Ast.alloc_node(&self, $Type, Range range)
 	node.kind = NodeKind.$eval(@typename_to_constname($Type::name));
 	node.range = range;
 	node.id = next_node_id++;
-	self.nodes.push(node);
+	$if env::TESTING:
+		self.nodes.push(node);
+	$endif
 
 	return node;
 }
