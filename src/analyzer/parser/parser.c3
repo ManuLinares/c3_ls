@@ -270,7 +270,7 @@ fn Ident* ParseContext.ident(&self, Token t) @inline
 	Ident* ident = alloc::new(self.allocator, Ident);
 	*ident = {
 		.range = t.range,
-		.text = t.value.copy(self.allocator)
+		.text = t.value
 	};
 
 	return ident;
