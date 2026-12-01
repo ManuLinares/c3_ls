@@ -484,6 +484,8 @@ fn void FormatterContext.leave_switch(&self)
 fn bool should_space_between(FormatterContext* ctx, TokenKind prev, TokenKind curr)
 {
 	if (ctx.at_line_start) return false;
+	// What an unexpected character means is unknown, so keep the source spacing around it.
+	if (prev == ERROR || curr == ERROR) return ctx.prev_token.range.end != ctx.curr_token.range.start;
 	switch (curr)
 	{
 		case COMMA:

@@ -843,11 +843,10 @@ fn Token next(Lexer* lexer)
 
 			if (lexer.current != 0)
 			{
-				diagnostics::error(lexer.ctx, { lexer.location, lexer.location },
-				"Unexpected character: %c", lexer.current);
-
-				Token err = lexer.emit(ERROR, "");
-				advance(lexer);
+				int len = 1;
+				while ((lexer.peek(len) & 0xC0) == 0x80) len++;
+				Token err = lexer.emit(ERROR, lexer.get_string(lexer.index, len));
+				diagnostics::error(lexer.ctx, err.range, "Unexpected character: %s", err.value);
 				return err;
 			}
 			break;

@@ -68,3 +68,15 @@ fn void messages_show_source_spelling() @test
 	test::eq(first_error("module t;\nfn void main()\n{\n\tint x = 1;\n"), "Expected '}'.");
 	test::eq(first_error("module t;\ntypedef foo = int;\n"), "Names of types must start with an uppercase letter.");
 }
+
+fn void unexpected_multibyte_character_reported_once() @test
+{
+	sz count;
+	foreach (d : diag_capture::errors_for("module t;\nint i = 1 § 2;\n"))
+	{
+		if (!d.message.starts_with("Unexpected character")) continue;
+		count++;
+		test::eq(d.message, "Unexpected character: §");
+	}
+	test::eq(count, 1);
+}

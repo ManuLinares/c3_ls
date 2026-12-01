@@ -170,3 +170,26 @@ fn void format_range_past_last_token_changes_nothing()
 	TextEdit[] edits = formatting::format_range(&proj, doc_uri, range, options)!!;
 	test::eq(edits.len, 0);
 }
+
+fn void test_format_keeps_unexpected_characters()
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+
+	String unformatted = "module app;\nfn void main()\n{\n\tint i = 1 § 2;\n\tint j = 1§2;\n}\n";
+	Uri doc_uri = uri::from_file_path(mem, "/virtual/fmt.c3");
+	defer doc_uri.free();
+
+	proj.workspace.process_file("/virtual/fmt.c3", unformatted);
+
+	FormattingOptions options = {
+		.tab_size = 4,
+		.insert_spaces = false,
+		.insert_final_newline = true
+	};
+
+	TextEdit[] edits = formatting::format_document(&proj, doc_uri, options)!!;
+	String fmt_text = edits.len ? edits[0].newText : unformatted;
+	assert(fmt_text.contains("\tint i = 1 § 2;\n\tint j = 1§2;\n"), "%s", fmt_text);
+}
