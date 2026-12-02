@@ -2973,6 +2973,8 @@ fn CompletionItem[]? collect(LspProject* project, Uri uri, LspPosition pos, Comp
 	};
 
 	ctx.prefix = utils::extract_prefix(sf.content, ctx.offset);
+	// A word starting with a digit is a number literal, which no name completes.
+	if (ctx.prefix.len && ctx.prefix[0].is_digit()) return items.array_view();
 
 	// After `$$` only the compiler's builtins fit.
 	if (ctx.prefix.starts_with("$$"))

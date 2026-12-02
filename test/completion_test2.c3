@@ -5,6 +5,7 @@ import lsp::analysis::completion;
 import lsp;
 import uri;
 import std::io;
+import std::collections::list;
 
 const String REPRO_SOURCE = `module game;
 
@@ -451,4 +452,31 @@ fn void variable_not_offered_in_its_own_initializer()
 	assert(matype_offered("module t;\nfn void f()\n{\n\tint matype = 1; int b = ma|;\n}\n"));
 	assert(matype_offered("module t;\nfn void f()\n{\n\tint matype = 1;|\n}\n"));
 	assert(matype_offered("module t;\nint matype = 1;\nint b = ma|;\n"));
+}
+
+macro String[] labels_at(String marked)
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+
+	sz offset = marked.index_of("|")!!;
+	proj.workspace.process_file("/virtual/number.c3", marked.treplace("|", ""));
+	uint line = (uint)marked[:offset].count("\n");
+	uint character = (uint)(offset - (marked[:offset].rindex_of("\n")!! + 1));
+	List{String} labels;
+	labels.tinit();
+	foreach (item : completion::resolve(&proj, uri::from_file_path(tmem, "/virtual/number.c3"), { line, character })!!) labels.push(item.label);
+	return labels.array_view();
+}
+
+fn void number_literal_offers_nothing()
+{
+	String source = "module t;\nconst EXP10 = 1;\nfn void exp10() {}\nfn void f()\n{\n\tint a = %s|\n}\n";
+	foreach (String number : { "10", "0x1F", "1.5f", "1e10", "10u8" })
+	{
+		String[] labels = labels_at(string::tformat(source, number));
+		assert(!labels.len, "`%s` offered %s", number, labels);
+	}
+	assert(labels_at(string::tformat(source, "exp1")).len, "an identifier with digits is still completed");
 }
