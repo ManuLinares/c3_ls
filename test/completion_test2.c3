@@ -400,3 +400,20 @@ fn void no_completion_inside_strings()
 		assert(items.len == 0, "%d:%d offered %d items, first %s", pos.line, pos.character, items.len, items.len ? items[0].label : "");
 	}
 }
+
+fn void unfinished_fn_keeps_the_declaration_after_it()
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+
+	String source = "module t;\nfn MyS\nstruct MyStruct { int x; }\n";
+	proj.workspace.process_file("/virtual/unfinished_fn.c3", source);
+	Uri doc_uri = uri::from_file_path(mem, "/virtual/unfinished_fn.c3");
+	defer doc_uri.free();
+
+	DString labels;
+	labels.tinit();
+	foreach (item : completion::resolve(&proj, doc_uri, { .line = 1, .character = 6 })!!) labels.appendf("%s ", item.label);
+	test::eq(labels.str_view().trim(), "MyStruct");
+}

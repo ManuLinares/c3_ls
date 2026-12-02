@@ -194,6 +194,7 @@ enum SyncTarget
 
 fn void synchronize(ParseContext* ctx, SyncTarget target)
 {
+	if (target == DECLARATION && is_token_start_of_decl(ctx.current.kind)) return;
 	if (!ctx.eof()) advance(ctx);
 
 	while (!ctx.eof())
