@@ -90,6 +90,7 @@ class LspSession:
 
             try:
                 msg = json.loads(body.decode("utf-8"))
+                msg["_bytes"] = content_length
                 if "id" in msg and msg["id"] is not None:
                     self.response_queue.put(msg)
                 elif "method" in msg:
@@ -265,6 +266,27 @@ def expr_member_positions(content: str) -> list[tuple[int, int]]:
     ]
 
 
+STRING_OR_CHAR = re.compile(r"\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'")
+TYPED_IDENT = re.compile(r"(?<![\w.:@$#])([A-Za-z_]\w{2,})")
+
+
+def typed_ident_positions(content: str, per_file: int) -> list[tuple[int, int]]:
+    """Spots right after the first letter of an identifier used inside code,
+    where a user typing it gets the completion list for that letter."""
+    found = []
+    for idx, line in enumerate(content.splitlines()):
+        stripped = line.strip()
+        if not line.startswith(("\t", " ")) or not stripped or stripped.startswith(("//", "*", "<*", "/*")):
+            continue
+        code = STRING_OR_CHAR.sub(lambda m: " " * len(m.group(0)), line.split("//")[0])
+        for m in TYPED_IDENT.finditer(code):
+            found.append((idx, m.start(1) + 1))
+    if len(found) <= per_file:
+        return found
+    step = len(found) / per_file
+    return [found[int(i * step)] for i in range(per_file)]
+
+
 def scan_source_positions(content: str) -> tuple[tuple[int, int], tuple[int, int], tuple[int, int]]:
     """Scans for valid identifier, call, and member-access positions."""
     lines = content.splitlines()
@@ -276,7 +298,8 @@ def scan_source_positions(content: str) -> tuple[tuple[int, int], tuple[int, int
     call_found = False
     member_found = False
 
-    ident_pattern = re.compile(r"\b(fn|macro|struct|enum|typedef|alias|var)\s+([A-Za-z_][A-Za-z0-9_]*)")
+    # For fn/macro the name is the identifier before `(`, not the return type.
+    ident_pattern = re.compile(r"\b(?:fn|macro)\b[^(;]*?([A-Za-z_][A-Za-z0-9_]*)\s*\(|\b(?:struct|enum|typedef|alias|var)\s+([A-Za-z_][A-Za-z0-9_]*)")
 
     for idx, line in enumerate(lines):
         stripped = line.strip()
@@ -286,7 +309,7 @@ def scan_source_positions(content: str) -> tuple[tuple[int, int], tuple[int, int
         if not ident_found:
             m = ident_pattern.search(line)
             if m:
-                ident_pos = (idx, m.start(2) + 1)
+                ident_pos = (idx, m.start(m.lastindex) + 1)
                 ident_found = True
 
         if not call_found and "(" in line and ")" in line:
@@ -621,6 +644,8 @@ def main():
     parser.add_argument("--skip-endurance", action="store_true", help="Skip the memory endurance test")
     parser.add_argument("--bench-save", action="store_true", help="Include didSave + c3c compiler diagnostics roundtrip")
     parser.add_argument("--json", metavar="FILE", help="Save complete telemetry report to JSON")
+    parser.add_argument("--max-kb", type=float, default=256.0, help="Largest response in KB before an endpoint is flagged (default: 256)")
+    parser.add_argument("--typed-per-file", type=int, default=2, help="Typed-identifier completion spots per file (default: 2)")
 
     args = parser.parse_args()
 
@@ -657,6 +682,15 @@ def main():
     time.sleep(0.3)
 
     measurements: dict[str, list[float]] = {ep.name: [] for ep in endpoints}
+    sizes: dict[str, list[int]] = {}
+    calls: list[tuple[float, int, str, str]] = []
+
+    def record(name: str, resp: dict[str, Any] | None, lat_ms: float, where: str):
+        measurements.setdefault(name, []).append(lat_ms)
+        size = (resp or {}).get("_bytes", 0)
+        sizes.setdefault(name, []).append(size)
+        calls.append((lat_ms, size, name, where))
+
     measurements["completionItem/resolve"] = []
     expr_resolution: dict[str, tuple[int, int]] = {}
     measurements["didChange (reparse)"] = []
@@ -675,7 +709,8 @@ def main():
                     hang_counter += 1
                     anomalies.append(f"HANG: {ep.name} on {f.rel_path} (>{args.timeout:.1f}s)")
                 else:
-                    measurements[ep.name].append(lat_ms)
+                    pos = params.get("position")
+                    record(ep.name, resp, lat_ms, f"{f.rel_path}:{pos['line'] + 1}:{pos['character'] + 1}" if pos else f.rel_path)
 
                 if ep.name == "completion" and ok and resp:
                     items = (resp.get("result") or {}).get("items", [])
@@ -723,15 +758,31 @@ def main():
                     hang_counter += 1
                     anomalies.append(f"HANG: {name} at {uri}:{line + 1}:{character + 1}")
                     continue
-                measurements[name].append(lat_ms)
+                record(name, resp, lat_ms, f"{uri}:{line + 1}:{character + 1}")
                 if (((resp or {}).get("result") or {}).get("contents") or {}).get("value"):
                     resolved += 1
         expr_resolution[group] = (resolved, len(measurements[name]))
 
+    # Completion while typing: right after the first letter of an identifier
+    # used in code, where every symbol matching that letter is a candidate.
+    name = "completion (typed ident)"
+    for f in files:
+        for line, character in typed_ident_positions(f.content, args.typed_per_file):
+            resp, lat_ms, ok = session.request("textDocument/completion", {
+                "textDocument": {"uri": f.uri},
+                "position": {"line": line, "character": character},
+            }, timeout=args.timeout)
+            total_ops_counter += 1
+            if not ok:
+                hang_counter += 1
+                anomalies.append(f"HANG: {name} at {f.rel_path}:{line + 1}:{character + 1}")
+                continue
+            record(name, resp, lat_ms, f"{f.rel_path}:{line + 1}:{character + 1}")
+
     # Output Results Table
-    print("\n" + "-" * 105)
-    print(f"{'Endpoint':<26} {'Calls':>6} {'Min':>9} {'Mean':>9} {'p50':>9} {'p90':>9} {'p95':>9} {'p99':>9} {'Max':>9}  {'SLA':>4}")
-    print("-" * 105)
+    print("\n" + "-" * 125)
+    print(f"{'Endpoint':<26} {'Calls':>6} {'Min':>9} {'Mean':>9} {'p50':>9} {'p90':>9} {'p95':>9} {'p99':>9} {'Max':>9} {'p95 KB':>8} {'Max KB':>8}  {'SLA':>4}")
+    print("-" * 125)
 
     stats_summary = {}
     for name, samples in measurements.items():
@@ -740,7 +791,10 @@ def main():
         if dist["count"] == 0:
             continue
 
-        sla_met = dist["p95"] <= args.sla
+        kb = sorted(sizes.get(name, [0]))
+        p95_kb = kb[min(len(kb) - 1, int(len(kb) * 0.95))] / 1024
+        max_kb = kb[-1] / 1024
+        sla_met = dist["p95"] <= args.sla and max_kb <= args.max_kb
         sla_mark = "\033[92mPASS\033[0m" if sla_met else "\033[93mWARN\033[0m"
 
         print(
@@ -751,10 +805,18 @@ def main():
             f"{dist['p90']:>7.2f}ms "
             f"{dist['p95']:>7.2f}ms "
             f"{dist['p99']:>7.2f}ms "
-            f"{dist['max']:>7.2f}ms  "
+            f"{dist['max']:>7.2f}ms "
+            f"{p95_kb:>8.1f} {max_kb:>8.1f}  "
             f"{sla_mark}"
         )
-    print("-" * 105)
+    print("-" * 125)
+
+    print("\n[Slowest requests]")
+    for lat_ms, size, name, where in sorted(calls, reverse=True)[:5]:
+        print(f"  • {lat_ms:>8.2f} ms {size / 1024:>8.1f} KB  {name:<26} {where}")
+    print("\n[Largest responses]")
+    for lat_ms, size, name, where in sorted(calls, key=lambda c: c[1], reverse=True)[:5]:
+        print(f"  • {size / 1024:>8.1f} KB {lat_ms:>8.2f} ms  {name:<26} {where}")
 
     for group, (resolved, total) in expr_resolution.items():
         print(f"Expression members resolved ({group}): {resolved}/{total}")
