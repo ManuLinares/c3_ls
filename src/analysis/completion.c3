@@ -1123,13 +1123,13 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 {
 	if (ctx.access != NONE || !ctx.ws || !ctx.ws.ctx) return;
 
-	HashSet{String} seen_symbols;
-	seen_symbols.tinit();
-
-	foreach (item : *items)
-	{
-		seen_symbols.add(item.label);
-	}
+	// Already offered names, e.g. locals, hide globals of that name.
+	HashSet{String} offered;
+	offered.tinit();
+	foreach (item : *items) offered.add(item.label);
+	// Types by name; the rest by module too, since each module's is written with its own path.
+	HashSet{String} seen;
+	seen.tinit();
 	List{GlobalMatch} matches;
 	matches.tinit();
 
@@ -1147,7 +1147,7 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 					String fname = fndecl.name.text();
 					if (fname.len > 0 && fuzzy_match(fname, ctx.prefix))
 					{
-						if (seen_symbols.add(fname))
+						if (!offered.contains(fname) && seen.add(qname))
 						{
 							add_global_match(ctx, &matches, fname, fn_info.node, fn_info.mod, fn_info.mod);
 						}
@@ -1163,7 +1163,7 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 				String tname = cursor::spelling(ty_info.node, tmem);
 				if (tname.len > 0 && fuzzy_match(tname, ctx.prefix))
 				{
-					if (seen_symbols.add(tname))
+					if (!offered.contains(tname) && seen.add(tname))
 					{
 						add_global_match(ctx, &matches, tname, ty_info.node, ty_info.mod);
 					}
@@ -1181,7 +1181,7 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 					String mname = mac.name.text();
 					if (mname.len > 0 && fuzzy_match(mname, ctx.prefix))
 					{
-						if (seen_symbols.add(mname))
+						if (!offered.contains(mname) && seen.add(qname))
 						{
 							add_global_match(ctx, &matches, mname, mac_info.node, mac_info.mod, mac_info.mod);
 						}
@@ -1215,7 +1215,7 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 							String fname = fdecl.name.text();
 							if (fname.len > 0 && fuzzy_match(fname, ctx.prefix))
 							{
-								if (seen_symbols.add(fname))
+								if (!offered.contains(fname) && seen.add(string::tformat("%s::%s", mod_ident, fname)))
 								{
 									add_global_match(ctx, &matches, fname, fault_node, mod_ident, stmt_mod);
 								}
@@ -1229,7 +1229,7 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 						String fname = fdecl.name.text();
 						if (fname.len > 0 && fuzzy_match(fname, ctx.prefix))
 						{
-							if (seen_symbols.add(fname))
+							if (!offered.contains(fname) && seen.add(string::tformat("%s::%s", mod_ident, fname)))
 							{
 								add_global_match(ctx, &matches, fname, stmt, mod_ident, stmt_mod);
 							}
@@ -1241,9 +1241,9 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 					String sname = cursor::spelling(stmt, tmem);
 					if (sname.len > 0 && fuzzy_match(sname, ctx.prefix))
 					{
-						if (seen_symbols.add(sname))
+						bool needs_path = stmt.kind == FN_DECL || stmt.kind == MACRO_DECL || stmt.kind == VAR_DECL;
+						if (!offered.contains(sname) && seen.add(needs_path ? string::tformat("%s::%s", mod_ident, sname) : sname))
 						{
-							bool needs_path = stmt.kind == FN_DECL || stmt.kind == MACRO_DECL || stmt.kind == VAR_DECL;
 							add_global_match(ctx, &matches, sname, stmt, mod_ident, needs_path ? stmt_mod : "");
 						}
 					}
