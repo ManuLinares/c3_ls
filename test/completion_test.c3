@@ -2340,7 +2340,7 @@ fn void test_completions(Color c)
 	assert(found_red1);
 	assert(found_green1);
 	assert(found_c1);
-	assert(found_chosen1);
+	assert(!found_chosen1, "offered in its own initializer");
 	assert(found_color_type1);
 
 	// 2. Completion after `if (c == )` (line 14, col 10)

@@ -802,6 +802,21 @@ fn void add_local(LocalCollectorContext* lctx, String name, String type) @local
 	});
 }
 
+<*
+ Whether `loc` is in the initializer of `vd`, where c3c rejects reading `vd`
+ ("initialization of the variable was circular").
+*>
+fn bool in_own_initializer(VarDecl* vd, Location loc) @local
+{
+	Ident*? name = vd.name.get();
+	if (catch name) return false;
+	if (!name.range.end.before(loc)) return false;
+	// A missing value is an error at the token after `=`; the cursor is before it.
+	Node*? init = vd.init_expr.get();
+	if (try init && init.kind == ERROR && !init.range.start.before(loc)) return true;
+	return vd.range.touches(loc);
+}
+
 fn ChildVisitResult collect_locals_callback(Node* c, Node* p, void* user_data)
 {
 	if (!c || c.kind == ERROR) return CONTINUE;
@@ -826,6 +841,7 @@ fn ChildVisitResult collect_locals_callback(Node* c, Node* p, void* user_data)
 	{
 		case VAR_DECL:
 			VarDecl* vd = c.as(VarDecl);
+			if (in_own_initializer(vd, lctx.loc)) break;
 			add_local(lctx, vd.name.text(), declaration::type_text(lctx.ctx.ws.ctx, vd.type) ?: "var");
 		case TRY_EXPR:
 			TryExpr* te = c.as(TryExpr);
@@ -1273,6 +1289,7 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 					if (sname.len > 0 && fuzzy_match(sname, ctx.prefix))
 					{
 						bool needs_path = stmt.kind == VAR_DECL;
+						if (needs_path && sf == ctx.sf && in_own_initializer(stmt.as(VarDecl), ctx.loc)) continue;
 						if (!offered.contains(sname) && query::is_symbol_accessible_at(ctx.ws.ctx, ctx.sf, ctx.loc, stmt, stmt_mod) && seen.add(needs_path ? string::tformat("%s::%s", mod_ident, sname) : sname))
 						{
 							add_global_match(ctx, &matches, sname, stmt, mod_ident, needs_path ? stmt_mod : "");

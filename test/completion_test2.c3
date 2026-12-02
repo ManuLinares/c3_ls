@@ -417,3 +417,38 @@ fn void unfinished_fn_keeps_the_declaration_after_it()
 	foreach (item : completion::resolve(&proj, doc_uri, { .line = 1, .character = 6 })!!) labels.appendf("%s ", item.label);
 	test::eq(labels.str_view().trim(), "MyStruct");
 }
+
+<*
+ Whether `matype` is offered at the `|` in `marked`.
+*>
+macro bool matype_offered(String marked)
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+
+	sz offset = marked.index_of("|")!!;
+	proj.workspace.process_file("/virtual/self_init.c3", marked.treplace("|", ""));
+	Uri doc_uri = uri::from_file_path(tmem, "/virtual/self_init.c3");
+	uint line = (uint)marked[:offset].count("\n");
+	uint character = (uint)(offset - (marked[:offset].rindex_of("\n")!! + 1));
+	foreach (item : completion::resolve(&proj, doc_uri, { line, character })!!)
+	{
+		if (item.label == "matype") return true;
+	}
+	return false;
+}
+
+fn void variable_not_offered_in_its_own_initializer()
+{
+	assert(!matype_offered("module t;\nint matype = ma|\nfn void f() {}\n"));
+	assert(!matype_offered("module t;\nint matype = 1 + ma|;\n"));
+	assert(!matype_offered("module t;\nfn void f()\n{\n\tint matype = ma|\n\tint b = 1;\n}\n"));
+	assert(!matype_offered("module t;\nfn void f()\n{\n\tint matype = 1 + ma|;\n}\n"));
+	assert(!matype_offered("module t;\nfn void f()\n{\n\tint matype = ma|\n}\n"));
+	assert(!matype_offered("module t;\nfn void f()\n{\n\tint matype = |\n\tif (true) {}\n}\n"));
+	assert(matype_offered("module t;\nfn void f()\n{\n\tint matype = \n\tif (ma|) {}\n}\n"));
+	assert(matype_offered("module t;\nfn void f()\n{\n\tint matype = 1; int b = ma|;\n}\n"));
+	assert(matype_offered("module t;\nfn void f()\n{\n\tint matype = 1;|\n}\n"));
+	assert(matype_offered("module t;\nint matype = 1;\nint b = ma|;\n"));
+}
