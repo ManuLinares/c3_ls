@@ -253,11 +253,6 @@ fn String value_type(Node* node, String symbol_name) @local
 	}
 }
 
-fn String symbol_data(String base_identifier, String symbol_name) @local
-{
-	return base_identifier.len ? string::tformat("symbol:%s:%s", base_identifier, symbol_name) : string::tformat("symbol:%s", symbol_name);
-}
-
 <*
  Leading part of a symbol's `sortText`.
 *>
@@ -332,7 +327,7 @@ fn void add_symbol_completion(
 		.insertTextFormat = format,
 		.filterText = filter_text,
 		.sortText = string::tformat("%s%s_%s", rank_prefix(ctx, symbol_name, node_type), query::is_module_visible_at(ctx.ws.ctx, ctx.sf, ctx.loc, base_identifier) ? "" : "z", symbol_name),
-		.data = symbol_data(base_identifier, symbol_name),
+		.data = base_identifier.len ? string::tformat("symbol:%s:%s", base_identifier, symbol_name) : string::tformat("symbol:%s", symbol_name),
 		.textEdit = text_edit
 	}
 	);
@@ -1098,6 +1093,7 @@ struct GlobalMatch @local
 
 <*
  @param qualifier_mod : "Module the inserted name is qualified with; empty for none"
+ @require mod.len > 0 : "The tie-break in `ranked_match_before` assumes `data` has a module"
 *>
 fn void add_global_match(Context* ctx, List{GlobalMatch}* matches, String name, Node* node, String mod, String qualifier_mod = "") @local
 {
@@ -1120,7 +1116,17 @@ fn int ranked_match_before(GlobalMatch* a, GlobalMatch* b) @local
 	if (order) return order;
 	if (a.hidden != b.hidden) return a.hidden ? 1 : -1;
 	order = a.name.compare_to(b.name);
-	return order ? order : symbol_data(a.mod, a.name).compare_to(symbol_data(b.mod, b.name));
+	if (order) return order;
+	// Then as their `data`, "symbol:<mod>:<name>", compares, without building it.
+	sz a_len = a.mod.len + 1 + a.name.len;
+	sz b_len = b.mod.len + 1 + b.name.len;
+	for (sz i = 0; i < a_len && i < b_len; i++)
+	{
+		char ca = i < a.mod.len ? a.mod[i] : i == a.mod.len ? ':' : a.name[i - a.mod.len - 1];
+		char cb = i < b.mod.len ? b.mod[i] : i == b.mod.len ? ':' : b.name[i - b.mod.len - 1];
+		if (ca != cb) return ca < cb ? -1 : 1;
+	}
+	return a_len < b_len ? -1 : (int)(a_len > b_len);
 }
 
 fn void provide_global(Context* ctx, List{CompletionItem}* items)
