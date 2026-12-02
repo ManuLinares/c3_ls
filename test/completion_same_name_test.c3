@@ -1,5 +1,5 @@
 module lsp::completion_same_name_test @test;
-import lsp, uri;
+import lsp, uri, std::collections::list, std::sort;
 
 fn void same_name_functions_listed_per_module()
 {
@@ -64,4 +64,85 @@ fn void function_alias_is_one_symbol_with_module_path()
 		assert(item.insertText.starts_with("lib::dt"), "inserted as %s", item.insertText);
 	}
 	test::eq(count, 1);
+}
+
+<*
+ Inserted text of each `Foo` offered after typing `typed` in `app`, which
+ imports `imports`, keyed by its `data`; `ma` and `mb` both declare `Foo`.
+*>
+macro String[] foo_inserts(String imports, String typed, uint line, uint character)
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+	proj.workspace.process_file("/virtual/ma.c3", "module ma;\nstruct Foo { int x; }\n");
+	proj.workspace.process_file("/virtual/mb.c3", "module mb;\nstruct Foo { int y; }\n");
+	proj.workspace.process_file("/virtual/app.c3", string::tformat("module app;\n%s\n%s", imports, typed));
+	Uri u = uri::from_file_path(tmem, "/virtual/app.c3");
+	String[2] out = { "-", "-" };
+	foreach (item : completion::resolve(&proj, u, { .line = line, .character = character })!!)
+	{
+		if (item.label != "Foo") continue;
+		if (item.data == "symbol:ma:Foo") out[0] = item.insertText.tcopy();
+		if (item.data == "symbol:mb:Foo") out[1] = item.insertText.tcopy();
+	}
+	return alloc::clone_slice(tmem, out[..]);
+}
+
+fn void same_named_types_qualified_when_ambiguous()
+{
+	test::eq(foo_inserts("import ma, mb;", "fn void main()\n{\n\tFo\n}\n", 4, 3), (String[]){ "ma::Foo", "mb::Foo" });
+	test::eq(foo_inserts("import ma, mb;", "fn Fo\n", 2, 5), (String[]){ "ma::Foo", "mb::Foo" });
+}
+
+fn void same_named_type_bare_when_only_one_visible()
+{
+	test::eq(foo_inserts("import ma;", "fn void main()\n{\n\tFo\n}\n", 4, 3), (String[]){ "Foo", "mb::Foo" });
+	test::eq(foo_inserts("import ma;", "fn Fo\n", 2, 5), (String[]){ "Foo", "mb::Foo" });
+}
+
+<*
+ `data` = inserted text of each item labelled `label` after typing at the end of
+ line 3 of `app_src`, with `lib_src` also in the project; sorted by `data`.
+*>
+macro String[] inserts_by_module(String lib_src, String app_src, String label)
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+	proj.workspace.process_file("/virtual/lib.c3", lib_src);
+	proj.workspace.process_file("/virtual/app.c3", app_src);
+	Uri u = uri::from_file_path(tmem, "/virtual/app.c3");
+	List{String} out;
+	out.tinit();
+	foreach (item : completion::resolve(&proj, u, { .line = 3, .character = (uint)app_src.tsplit("\n")[3].len })!!)
+	{
+		if (item.label == label) out.push(string::tformat("%s=%s", item.data, item.insertText));
+	}
+	quicksort(out.array_view());
+	return out.array_view();
+}
+
+fn void own_module_type_written_bare()
+{
+	test::eq(inserts_by_module("module ma;\nstruct Foo { int x; }\n", "module app;\nimport ma;\nstruct Foo { int z; }\nfn Fo\n", "Foo"),
+		(String[]){ "symbol:app:Foo=Foo", "symbol:ma:Foo=ma::Foo" });
+}
+
+fn void generic_module_type_yields_to_plain_one()
+{
+	test::eq(inserts_by_module("module ga <Type>;\nstruct Rng { Type x; }\nmodule ma;\nstruct Rng { int x; }\n", "module app;\nimport ma, ga;\n\nfn Rn\n", "Rng"),
+		(String[]){ "symbol:ga:Rng=ga::Rng", "symbol:ma:Rng=Rng" });
+}
+
+fn void std_core_type_yields_to_imported_one()
+{
+	test::eq(inserts_by_module("module std::core::kinds;\nenum TypeKind { CORE }\nmodule ma;\nenum TypeKind { MINE }\n", "module app;\nimport ma;\n\nfn TypeKi\n", "TypeKind"),
+		(String[]){ "symbol:ma:TypeKind=TypeKind", "symbol:std::core::kinds:TypeKind=kinds::TypeKind" });
+}
+
+fn void type_not_compiled_for_target_does_not_make_name_ambiguous()
+{
+	test::eq(inserts_by_module("module ma;\nstruct Pool { int x; }\nmodule mb;\nstruct Pool @feat(NOT_A_FEATURE) { int y; }\n", "module app;\nimport ma, mb;\n\nfn Poo\n", "Pool"),
+		(String[]){ "symbol:ma:Pool=Pool", "symbol:mb:Pool=mb::Pool" });
 }

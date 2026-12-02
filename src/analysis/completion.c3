@@ -1083,19 +1083,22 @@ struct GlobalMatch @local
 	String qualifier_mod;
 	String rank;
 	bool hidden;
+	bool is_type;
 }
 
 <*
  @param qualifier_mod : "Module the inserted name is qualified with; empty for none"
+ @param is_type : "Whether `node` declares a type, whose qualifier `add_best_matches` decides"
  @require mod.len > 0 : "The tie-break in `ranked_match_before` assumes `data` has a module"
 *>
-fn void add_global_match(Context* ctx, List{GlobalMatch}* matches, String name, Node* node, String mod, String qualifier_mod = "") @local
+fn void add_global_match(Context* ctx, List{GlobalMatch}* matches, String name, Node* node, String mod, String qualifier_mod = "", bool is_type = false) @local
 {
 	matches.push({
 		.name = name,
 		.node = node,
 		.mod = mod,
 		.qualifier_mod = qualifier_mod,
+		.is_type = is_type,
 		.rank = rank_prefix(ctx, name, ctx.expected_type.len ? value_type(query::aliased_declaration(ctx.ws.ctx, node), name) : ""),
 		.hidden = !query::is_module_visible_at(ctx.ws.ctx, ctx.sf, ctx.loc, mod),
 	});
@@ -1131,7 +1134,7 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 	HashSet{String} offered;
 	offered.tinit();
 	foreach (item : *items) offered.add(item.label);
-	// Types are deduplicated by name; everything else by module and name, since `a::init` and `b::init` are different items.
+	// By module and name, since `a::init` and `b::init` are different items.
 	HashSet{String} seen;
 	seen.tinit();
 	List{GlobalMatch} matches;
@@ -1173,11 +1176,11 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 					String tname = cursor::spelling(ty_info.node, tmem);
 					if (tname.len > 0 && fuzzy_match(tname, ctx.prefix))
 					{
-						// Other modules must write an aliased function or variable as `module::name`.
-						bool needs_path = ty_info.node.kind == ALIAS_DECL && ty_info.node.as(AliasDecl).alias_kind == IDENT_ALIAS;
-						if (!offered.contains(tname) && query::is_symbol_accessible_at(ctx.ws.ctx, ctx.sf, ctx.loc, ty_info.node, ty_info.mod) && seen.add(needs_path ? qname : tname))
+						// The registry keeps every alias with the types. Other modules must write an aliased function or variable as `module::name`.
+						AliasDeclKind alias_kind = ty_info.node.kind == ALIAS_DECL ? ty_info.node.as(AliasDecl).alias_kind : TYPE_ALIAS;
+						if (!offered.contains(tname) && query::is_symbol_accessible_at(ctx.ws.ctx, ctx.sf, ctx.loc, ty_info.node, ty_info.mod) && seen.add(qname))
 						{
-							add_global_match(ctx, &matches, tname, ty_info.node, ty_info.mod, needs_path ? ty_info.mod : "");
+							add_global_match(ctx, &matches, tname, ty_info.node, ty_info.mod, alias_kind == IDENT_ALIAS ? ty_info.mod : "", alias_kind == TYPE_ALIAS);
 						}
 					}
 				}
@@ -1280,27 +1283,84 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 		}
 	};
 
-	// Only the best `MAX_ITEMS` can survive the cap in `resolve`; built in rank order, they match what sorting all would give.
-	GlobalMatch[] best = matches.array_view();
-	if (best.len > MAX_ITEMS)
+	add_best_matches(ctx, items, matches.array_view());
+}
+
+<*
+ Whether c3c resolves an unqualified name to `a` rather than to `b`, both
+ visible there (sema_first_is_preferred): the caller's own module first, then
+ `@builtin`, then outside generic modules, then outside `std::core`. Its
+ last rule, `@weak` aliases of the same type, is not modelled.
+*>
+fn bool preferred_over(Context* ctx, GlobalMatch* a, GlobalMatch* b) @local
+{
+	bool a_own = a.mod == ctx.caller_mod;
+	bool b_own = b.mod == ctx.caller_mod;
+	if (a_own != b_own) return a_own;
+	bool a_builtin = cursor::has_attribute(a.node, BUILTIN, null);
+	bool b_builtin = cursor::has_attribute(b.node, BUILTIN, null);
+	if (a_builtin && !b_builtin) return true;
+	if (query::is_generic_decl(ctx.ws.ctx, b.node) && !query::is_generic_decl(ctx.ws.ctx, a.node)) return true;
+	if (b.mod.starts_with("std::core")) return !b_builtin || a_builtin;
+	return false;
+}
+
+<*
+ Builds the items of the best `matches`. A type is written without its module
+ path only when c3c would resolve its bare name to it.
+*>
+fn void add_best_matches(Context* ctx, List{CompletionItem}* items, GlobalMatch[] matches) @local
+{
+	// The declaration each type name resolves to, kept like c3c's sema_resolve_ambiguity.
+	HashMap{String, GlobalMatch*} picked;
+	picked.tinit();
+	HashSet{String} ambiguous;
+	ambiguous.tinit();
+	foreach (&m : matches)
 	{
-		quicksort(best, &ranked_match_before);
-		best = best[:MAX_ITEMS];
+		if (!m.is_type || (m.hidden && !cursor::has_attribute(m.node, BUILTIN, null))) continue;
+		// A declaration the target does not compile, through `@feat`, is no candidate for c3c either.
+		if (!query::feat_enabled(ctx.ws.ctx, ctx.sf, m.node)) continue;
+		GlobalMatch*? current = picked.get(m.name);
+		if (catch current)
+		{
+			picked.set(m.name, m);
+		}
+		else if (preferred_over(ctx, m, current))
+		{
+			picked.set(m.name, m);
+			ambiguous.remove(m.name);
+		}
+		else if (!preferred_over(ctx, current, m))
+		{
+			ambiguous.add(m.name);
+		}
 	}
-	foreach (&m : best) add_symbol_completion(ctx, items, m.name, m.node, m.mod, ctx.prefix, module_qualifier(ctx, m.node, m.qualifier_mod));
+	foreach (&m : matches)
+	{
+		if (!m.is_type) continue;
+		if ((picked.get(m.name) ?? null) != m || ambiguous.contains(m.name)) m.qualifier_mod = m.mod;
+	}
+	// Only the best `MAX_ITEMS` can survive the cap in `resolve`; built in rank order, they match what sorting all would give.
+	if (matches.len > MAX_ITEMS)
+	{
+		quicksort(matches, &ranked_match_before);
+		matches = matches[:MAX_ITEMS];
+	}
+	foreach (&m : matches) add_symbol_completion(ctx, items, m.name, m.node, m.mod, ctx.prefix, module_qualifier(ctx, m.node, m.qualifier_mod));
 }
 
 fn void provide_global_types_only(Context* ctx, List{CompletionItem}* items)
 {
 	if (ctx.access != NONE || !ctx.ws || !ctx.ws.ctx) return;
 
-	HashSet{String} seen_symbols;
-	seen_symbols.tinit();
-
-	foreach (item : *items)
-	{
-		seen_symbols.add(item.label);
-	}
+	HashSet{String} offered;
+	offered.tinit();
+	foreach (item : *items) offered.add(item.label);
+	HashSet{String} seen;
+	seen.tinit();
+	List{GlobalMatch} matches;
+	matches.tinit();
 
 	if (ctx.ws.ctx.registry)
 	{
@@ -1313,13 +1373,14 @@ fn void provide_global_types_only(Context* ctx, List{CompletionItem}* items)
 				// The registry keeps every alias with the types; only type aliases name one.
 				if (!node || (node.kind == ALIAS_DECL && node.as(AliasDecl).alias_kind != TYPE_ALIAS)) continue;
 				String tname = cursor::spelling(node, tmem);
-				if (tname.len > 0 && fuzzy_match(tname, ctx.prefix) && query::is_symbol_accessible_at(ctx.ws.ctx, ctx.sf, ctx.loc, node, ty_info.mod) && seen_symbols.add(tname))
+				if (tname.len > 0 && fuzzy_match(tname, ctx.prefix) && !offered.contains(tname) && query::is_symbol_accessible_at(ctx.ws.ctx, ctx.sf, ctx.loc, node, ty_info.mod) && seen.add(qname))
 				{
-					add_symbol_completion(ctx, items, tname, node, ty_info.mod, ctx.prefix);
+					add_global_match(ctx, &matches, tname, node, ty_info.mod, is_type: true);
 				}
 			}
 		};
 	}
+	add_best_matches(ctx, items, matches.array_view());
 }
 
 // ---------------------------------------------------------------------------

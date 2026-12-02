@@ -2050,6 +2050,18 @@ fn GenericDecl*? generics_of(Node* node)
 }
 
 <*
+ Whether `node` is generic: declared with generic parameters, or in a generic module section.
+*>
+fn bool is_generic_decl(AnalyzerContext* context, Node* node)
+{
+	if (@ok(generics_of(node))) return true;
+	SourceFile*? sf = source_file::file_of(context, node);
+	if (catch sf) return false;
+	sz section = section_at(sf, node.range.start);
+	return section >= 0 && @ok(generics_of(sf.ast.statements[sf.ast.module_decls[section]]));
+}
+
+<*
  Name a generic parameter is referenced by.
 *>
 fn String generic_param_name(Node* param)
