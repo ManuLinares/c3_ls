@@ -1073,14 +1073,6 @@ fn bool provide_submodules(Context* ctx, List{CompletionItem}* items, String bas
 	return matched;
 }
 
-<*
- Whether `node` aliases a function or variable, which other modules name with its module path like the original.
-*>
-fn bool is_ident_alias(Node* node) @local
-{
-	return node.kind == ALIAS_DECL && node.as(AliasDecl).alias_kind == IDENT_ALIAS;
-}
-
 struct GlobalMatch @local
 {
 	String name;
@@ -1117,7 +1109,7 @@ fn int ranked_match_before(GlobalMatch* a, GlobalMatch* b) @local
 	if (a.hidden != b.hidden) return a.hidden ? 1 : -1;
 	order = a.name.compare_to(b.name);
 	if (order) return order;
-	// Then as their `data`, "symbol:<mod>:<name>", compares, without building it.
+	// Same order as comparing their `data` strings, e.g. "symbol:std::io:printn": module, `:`, name.
 	sz a_len = a.mod.len + 1 + a.name.len;
 	sz b_len = b.mod.len + 1 + b.name.len;
 	for (sz i = 0; i < a_len && i < b_len; i++)
@@ -1137,7 +1129,7 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 	HashSet{String} offered;
 	offered.tinit();
 	foreach (item : *items) offered.add(item.label);
-	// Types by name; the rest by module too, since each module's is written with its own path.
+	// Types are deduplicated by name; everything else by module and name, since `a::init` and `b::init` are different items.
 	HashSet{String} seen;
 	seen.tinit();
 	List{GlobalMatch} matches;
@@ -1147,54 +1139,65 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 	{
 		Registry* reg = ctx.ws.ctx.registry;
 
-		reg.functions.@each(; qname, fn_info)
+		reg.functions.@each(; qname, head)
 		{
-			if (fn_info && fn_info.node && fn_info.node.kind == FN_DECL)
+			// Entries sharing a qualified name are chained, e.g. a function and a method of the same name.
+			for (FunctionInfo* fn_info = head; fn_info; fn_info = fn_info.next)
 			{
-				FnDecl* fndecl = fn_info.node.as(FnDecl);
-				if (!@ok(fndecl.associated_type.get()))
+				if (fn_info.node && fn_info.node.kind == FN_DECL)
 				{
-					String fname = fndecl.name.text();
-					if (fname.len > 0 && fuzzy_match(fname, ctx.prefix))
+					FnDecl* fndecl = fn_info.node.as(FnDecl);
+					if (!@ok(fndecl.associated_type.get()))
 					{
-						if (!offered.contains(fname) && seen.add(qname))
+						String fname = fndecl.name.text();
+						if (fname.len > 0 && fuzzy_match(fname, ctx.prefix))
 						{
-							add_global_match(ctx, &matches, fname, fn_info.node, fn_info.mod, fn_info.mod);
+							if (!offered.contains(fname) && seen.add(qname))
+							{
+								add_global_match(ctx, &matches, fname, fn_info.node, fn_info.mod, fn_info.mod);
+							}
 						}
 					}
 				}
 			}
 		};
 
-		reg.types.@each(; qname, ty_info)
+		reg.types.@each(; qname, head)
 		{
-			if (ty_info && ty_info.node)
+			for (TypeInfo* ty_info = head; ty_info; ty_info = ty_info.next)
 			{
-				String tname = cursor::spelling(ty_info.node, tmem);
-				if (tname.len > 0 && fuzzy_match(tname, ctx.prefix))
+				if (ty_info.node)
 				{
-					bool needs_path = is_ident_alias(ty_info.node);
-					if (!offered.contains(tname) && seen.add(needs_path ? qname : tname))
+					String tname = cursor::spelling(ty_info.node, tmem);
+					if (tname.len > 0 && fuzzy_match(tname, ctx.prefix))
 					{
-						add_global_match(ctx, &matches, tname, ty_info.node, ty_info.mod, needs_path ? ty_info.mod : "");
+						// Other modules must write an aliased function or variable as `module::name`.
+						bool needs_path = ty_info.node.kind == ALIAS_DECL && ty_info.node.as(AliasDecl).alias_kind == IDENT_ALIAS;
+						if (!offered.contains(tname) && seen.add(needs_path ? qname : tname))
+						{
+							add_global_match(ctx, &matches, tname, ty_info.node, ty_info.mod, needs_path ? ty_info.mod : "");
+						}
 					}
 				}
 			}
 		};
 
-		reg.macros.@each(; qname, mac_info)
+		reg.macros.@each(; qname, head)
 		{
-			if (mac_info && mac_info.node && mac_info.node.kind == MACRO_DECL)
+			for (MacroInfo* mac_info = head; mac_info; mac_info = mac_info.next)
 			{
-				MacroDecl* mac = mac_info.node.as(MacroDecl);
-				if (!@ok(mac.associated_type.get()))
+				if (mac_info.node && mac_info.node.kind == MACRO_DECL)
 				{
-					String mname = mac.name.text();
-					if (mname.len > 0 && fuzzy_match(mname, ctx.prefix))
+					MacroDecl* mac = mac_info.node.as(MacroDecl);
+					if (!@ok(mac.associated_type.get()))
 					{
-						if (!offered.contains(mname) && seen.add(qname))
+						String mname = mac.name.text();
+						if (mname.len > 0 && fuzzy_match(mname, ctx.prefix))
 						{
-							add_global_match(ctx, &matches, mname, mac_info.node, mac_info.mod, mac_info.mod);
+							if (!offered.contains(mname) && seen.add(qname))
+							{
+								add_global_match(ctx, &matches, mname, mac_info.node, mac_info.mod, mac_info.mod);
+							}
 						}
 					}
 				}
@@ -1210,11 +1213,23 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 			{
 				if (stmt)
 				{
+					switch (stmt.kind)
+					{
+						// Functions, macros and types were already matched in the registry loops above; attribute definitions are not offered here.
+						case FN_DECL:
+						case MACRO_DECL:
+						case STRUCT_DECL:
+						case ENUM_DECL:
+						case TYPEDEF_DECL:
+						case ALIAS_DECL:
+						case INTERFACE_DECL:
+						case ATTRDEF_DECL:
+							continue;
+						default:
+							break;
+					}
 					String stmt_mod = query::get_module_name_at_location(sf, stmt.range.start);
 					String mod_ident = stmt_mod.len > 0 ? stmt_mod : "global";
-					if (stmt.kind == ATTRDEF_DECL) continue;
-					if (stmt.kind == FN_DECL && @ok(stmt.as(FnDecl).associated_type.get())) continue;
-					if (stmt.kind == MACRO_DECL && @ok(stmt.as(MacroDecl).associated_type.get())) continue;
 
 					if (stmt.kind == FAULTDEF_DECL)
 					{
@@ -1252,7 +1267,7 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 					String sname = cursor::spelling(stmt, tmem);
 					if (sname.len > 0 && fuzzy_match(sname, ctx.prefix))
 					{
-						bool needs_path = stmt.kind == FN_DECL || stmt.kind == MACRO_DECL || stmt.kind == VAR_DECL || is_ident_alias(stmt);
+						bool needs_path = stmt.kind == VAR_DECL;
 						if (!offered.contains(sname) && seen.add(needs_path ? string::tformat("%s::%s", mod_ident, sname) : sname))
 						{
 							add_global_match(ctx, &matches, sname, stmt, mod_ident, needs_path ? stmt_mod : "");
