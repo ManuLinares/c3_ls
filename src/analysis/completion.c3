@@ -1142,88 +1142,90 @@ fn int ranked_match_before(GlobalMatch* a, GlobalMatch* b) @local
 	return a_len < b_len ? -1 : (int)(a_len > b_len);
 }
 
+<*
+ Global matches of one completion request. `offered` holds the names already
+ offered, e.g. locals, which hide globals of that name; `seen` the keys
+ matched, by module and name, since `a::init` and `b::init` are different items.
+*>
+struct GlobalMatches @local
+{
+	List{GlobalMatch} list;
+	HashSet{String} offered;
+	HashSet{String} seen;
+}
+
+fn void GlobalMatches.init(&self, List{CompletionItem}* items)
+{
+	self.list.tinit();
+	self.offered.tinit();
+	foreach (item : *items) self.offered.add(item.label);
+	self.seen.tinit();
+}
+
+<*
+ Adds `node`, declared in `mod` and checked for access as declared in
+ `access_mod`, when its `name` matches what is typed, isn't offered yet, can be
+ used at the cursor and its `#key` isn't seen yet; `#key` is evaluated only then.
+*>
+macro void GlobalMatches.@add(&self, Context* ctx, String name, Node* node, String access_mod, #key, String mod, String qualifier_mod = "", bool is_type = false)
+{
+	if (!name.len || !fuzzy_match(name, ctx.prefix) || self.offered.contains(name)) return;
+	if (!query::is_symbol_accessible_at(ctx.ws.ctx, ctx.sf, ctx.loc, node, access_mod) || !self.seen.add(#key)) return;
+	add_global_match(ctx, &self.list, name, node, mod, qualifier_mod, is_type);
+}
+
+<*
+ Matches the functions or macros, `$Decl`s, of the registry table `map`, other
+ than methods. Entries sharing a qualified name are chained, e.g. a function
+ and a method of the same name.
+*>
+macro void GlobalMatches.@add_callables(&self, Context* ctx, map, NodeKind kind, $Decl)
+{
+	map.@each(; qname, head)
+	{
+		for (var info = head; info; info = info.next)
+		{
+			if (!info.node || info.node.kind != kind) continue;
+			$Decl* decl = info.node.as($Decl);
+			if (@ok(decl.associated_type.get())) continue;
+			self.@add(ctx, decl.name.text(), info.node, info.mod, qname, info.mod, info.mod);
+		}
+	};
+}
+
+<*
+ Matches the registry's types, and, unless `types_only`, its other aliases.
+ Other modules must write an aliased function or variable as `module::name`.
+*>
+fn void GlobalMatches.add_types(&self, Context* ctx, bool types_only)
+{
+	ctx.ws.ctx.registry.types.@each(; qname, head)
+	{
+		for (TypeInfo* ty_info = head; ty_info; ty_info = ty_info.next)
+		{
+			Node* node = ty_info.node;
+			if (!node) continue;
+			// The registry keeps every alias with the types.
+			AliasDeclKind alias_kind = node.kind == ALIAS_DECL ? node.as(AliasDecl).alias_kind : TYPE_ALIAS;
+			if (types_only && alias_kind != TYPE_ALIAS) continue;
+			self.@add(ctx, cursor::spelling(node, tmem), node, ty_info.mod, qname, ty_info.mod, alias_kind == IDENT_ALIAS ? ty_info.mod : "", alias_kind == TYPE_ALIAS);
+		}
+	};
+}
+
 fn void provide_global(Context* ctx, List{CompletionItem}* items)
 {
 	if (ctx.access != NONE || !ctx.ws || !ctx.ws.ctx) return;
 
-	// Already offered names, e.g. locals, hide globals of that name.
-	HashSet{String} offered;
-	offered.tinit();
-	foreach (item : *items) offered.add(item.label);
-	// By module and name, since `a::init` and `b::init` are different items.
-	HashSet{String} seen;
-	seen.tinit();
-	List{GlobalMatch} matches;
-	matches.tinit();
+	GlobalMatches matches;
+	matches.init(items);
 
 	if (ctx.ws.ctx.registry)
 	{
 		Registry* reg = ctx.ws.ctx.registry;
-
-		reg.functions.@each(; qname, head)
-		{
-			// Entries sharing a qualified name are chained, e.g. a function and a method of the same name.
-			for (FunctionInfo* fn_info = head; fn_info; fn_info = fn_info.next)
-			{
-				if (fn_info.node && fn_info.node.kind == FN_DECL)
-				{
-					FnDecl* fndecl = fn_info.node.as(FnDecl);
-					if (!@ok(fndecl.associated_type.get()))
-					{
-						String fname = fndecl.name.text();
-						if (fname.len > 0 && fuzzy_match(fname, ctx.prefix))
-						{
-							if (!offered.contains(fname) && query::is_symbol_accessible_at(ctx.ws.ctx, ctx.sf, ctx.loc, fn_info.node, fn_info.mod) && seen.add(qname))
-							{
-								add_global_match(ctx, &matches, fname, fn_info.node, fn_info.mod, fn_info.mod);
-							}
-						}
-					}
-				}
-			}
-		};
-
-		reg.types.@each(; qname, head)
-		{
-			for (TypeInfo* ty_info = head; ty_info; ty_info = ty_info.next)
-			{
-				if (ty_info.node)
-				{
-					String tname = cursor::spelling(ty_info.node, tmem);
-					if (tname.len > 0 && fuzzy_match(tname, ctx.prefix))
-					{
-						// The registry keeps every alias with the types. Other modules must write an aliased function or variable as `module::name`.
-						AliasDeclKind alias_kind = ty_info.node.kind == ALIAS_DECL ? ty_info.node.as(AliasDecl).alias_kind : TYPE_ALIAS;
-						if (!offered.contains(tname) && query::is_symbol_accessible_at(ctx.ws.ctx, ctx.sf, ctx.loc, ty_info.node, ty_info.mod) && seen.add(qname))
-						{
-							add_global_match(ctx, &matches, tname, ty_info.node, ty_info.mod, alias_kind == IDENT_ALIAS ? ty_info.mod : "", alias_kind == TYPE_ALIAS);
-						}
-					}
-				}
-			}
-		};
-
-		reg.macros.@each(; qname, head)
-		{
-			for (MacroInfo* mac_info = head; mac_info; mac_info = mac_info.next)
-			{
-				if (mac_info.node && mac_info.node.kind == MACRO_DECL)
-				{
-					MacroDecl* mac = mac_info.node.as(MacroDecl);
-					if (!@ok(mac.associated_type.get()))
-					{
-						String mname = mac.name.text();
-						if (mname.len > 0 && fuzzy_match(mname, ctx.prefix))
-						{
-							if (!offered.contains(mname) && query::is_symbol_accessible_at(ctx.ws.ctx, ctx.sf, ctx.loc, mac_info.node, mac_info.mod) && seen.add(qname))
-							{
-								add_global_match(ctx, &matches, mname, mac_info.node, mac_info.mod, mac_info.mod);
-							}
-						}
-					}
-				}
-			}
-		};
+		matches.@add_callables(ctx, reg.functions, FN_DECL, FnDecl);
+		matches.add_types(ctx, false);
+		matches.@add_callables(ctx, reg.macros, MACRO_DECL, MacroDecl);
 	}
 
 	ctx.ws.ctx.files.@each(; file_path, sf)
@@ -1258,49 +1260,28 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 						foreach (fault_node : fd.faults)
 						{
 							if (!fault_node || fault_node.kind != FAULT_DECL) continue;
-							FaultDecl* fdecl = fault_node.as(FaultDecl);
-							String fname = fdecl.name.text();
-							if (fname.len > 0 && fuzzy_match(fname, ctx.prefix))
-							{
-								if (!offered.contains(fname) && query::is_symbol_accessible_at(ctx.ws.ctx, ctx.sf, ctx.loc, fault_node, stmt_mod) && seen.add(string::tformat("%s::%s", mod_ident, fname)))
-								{
-									add_global_match(ctx, &matches, fname, fault_node, mod_ident, stmt_mod);
-								}
-							}
+							String fname = fault_node.as(FaultDecl).name.text();
+							matches.@add(ctx, fname, fault_node, stmt_mod, string::tformat("%s::%s", mod_ident, fname), mod_ident, stmt_mod);
 						}
 						continue;
 					}
 					if (stmt.kind == FAULT_DECL)
 					{
-						FaultDecl* fdecl = stmt.as(FaultDecl);
-						String fname = fdecl.name.text();
-						if (fname.len > 0 && fuzzy_match(fname, ctx.prefix))
-						{
-							if (!offered.contains(fname) && query::is_symbol_accessible_at(ctx.ws.ctx, ctx.sf, ctx.loc, stmt, stmt_mod) && seen.add(string::tformat("%s::%s", mod_ident, fname)))
-							{
-								add_global_match(ctx, &matches, fname, stmt, mod_ident, stmt_mod);
-							}
-						}
+						String fname = stmt.as(FaultDecl).name.text();
+						matches.@add(ctx, fname, stmt, stmt_mod, string::tformat("%s::%s", mod_ident, fname), mod_ident, stmt_mod);
 						continue;
 					}
 
-
 					String sname = cursor::spelling(stmt, tmem);
-					if (sname.len > 0 && fuzzy_match(sname, ctx.prefix))
-					{
-						bool needs_path = stmt.kind == VAR_DECL;
-						if (needs_path && sf == ctx.sf && in_own_initializer(stmt.as(VarDecl), ctx.loc)) continue;
-						if (!offered.contains(sname) && query::is_symbol_accessible_at(ctx.ws.ctx, ctx.sf, ctx.loc, stmt, stmt_mod) && seen.add(needs_path ? string::tformat("%s::%s", mod_ident, sname) : sname))
-						{
-							add_global_match(ctx, &matches, sname, stmt, mod_ident, needs_path ? stmt_mod : "");
-						}
-					}
+					bool needs_path = stmt.kind == VAR_DECL;
+					if (needs_path && sf == ctx.sf && in_own_initializer(stmt.as(VarDecl), ctx.loc)) continue;
+					matches.@add(ctx, sname, stmt, stmt_mod, needs_path ? string::tformat("%s::%s", mod_ident, sname) : sname, mod_ident, needs_path ? stmt_mod : "");
 				}
 			}
 		}
 	};
 
-	add_best_matches(ctx, items, matches.array_view());
+	add_best_matches(ctx, items, matches.list.array_view());
 }
 
 <*
@@ -1371,33 +1352,10 @@ fn void provide_global_types_only(Context* ctx, List{CompletionItem}* items)
 {
 	if (ctx.access != NONE || !ctx.ws || !ctx.ws.ctx) return;
 
-	HashSet{String} offered;
-	offered.tinit();
-	foreach (item : *items) offered.add(item.label);
-	HashSet{String} seen;
-	seen.tinit();
-	List{GlobalMatch} matches;
-	matches.tinit();
-
-	if (ctx.ws.ctx.registry)
-	{
-		Registry* reg = ctx.ws.ctx.registry;
-		reg.types.@each(; qname, head)
-		{
-			for (TypeInfo* ty_info = head; ty_info; ty_info = ty_info.next)
-			{
-				Node* node = ty_info.node;
-				// The registry keeps every alias with the types; only type aliases name one.
-				if (!node || (node.kind == ALIAS_DECL && node.as(AliasDecl).alias_kind != TYPE_ALIAS)) continue;
-				String tname = cursor::spelling(node, tmem);
-				if (tname.len > 0 && fuzzy_match(tname, ctx.prefix) && !offered.contains(tname) && query::is_symbol_accessible_at(ctx.ws.ctx, ctx.sf, ctx.loc, node, ty_info.mod) && seen.add(qname))
-				{
-					add_global_match(ctx, &matches, tname, node, ty_info.mod, is_type: true);
-				}
-			}
-		};
-	}
-	add_best_matches(ctx, items, matches.array_view());
+	GlobalMatches matches;
+	matches.init(items);
+	if (ctx.ws.ctx.registry) matches.add_types(ctx, true);
+	add_best_matches(ctx, items, matches.list.array_view());
 }
 
 // ---------------------------------------------------------------------------
