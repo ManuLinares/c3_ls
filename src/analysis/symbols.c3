@@ -18,7 +18,7 @@ fn SymbolInformation[]? get_document_symbols(LspProject* project, Uri uri)
 	symbols.tinit();
 
 	String file_uri = uri.to_raw_string(tmem);
-	analysis::collect_file_symbols(sf, file_uri, "", 0, &symbols);
+	analysis::collect_file_symbols(project.workspace.ctx, sf, file_uri, "", 0, &symbols);
 
 	return symbols.array_view();
 }
@@ -40,7 +40,7 @@ fn SymbolInformation[]? query_workspace_symbols(LspProject* project, String quer
 		{
 			Uri u = uri::from_file_path(tmem, file_path);
 			String file_uri = u.to_raw_string(tmem);
-			analysis::collect_file_symbols(sf, file_uri, q_lower, MAX_WORKSPACE_SYMBOLS, &results);
+			analysis::collect_file_symbols(project.workspace.ctx, sf, file_uri, q_lower, MAX_WORKSPACE_SYMBOLS, &results);
 		}
 	};
 

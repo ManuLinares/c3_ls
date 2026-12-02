@@ -65,3 +65,25 @@ const int MAX_COUNT = 100;
 	assert(found_method);
 	assert(found_const);
 }
+
+fn void aliases_have_the_kind_of_what_they_name()
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+	String source = "module app;\nfn int add(int a, int b) => a + b;\nint counter;\nconst int LIMIT = 3;\nalias plus = add;\nalias count_alias = counter;\nalias LIMIT_ALIAS = LIMIT;\nalias Number = int;\nalias m = module app;\n";
+	proj.workspace.process_file("/virtual/aliases.c3", source);
+	Uri u = uri::from_file_path(tmem, "/virtual/aliases.c3");
+	String[] names = { "plus", "count_alias", "LIMIT_ALIAS", "Number", "m" };
+	SymbolKind[] kinds = { FUNCTION, VARIABLE, CONSTANT, CLASS, MODULE };
+	int checked;
+	foreach (sym : symbols::get_document_symbols(&proj, u)!!)
+	{
+		if (try i = array::index_of(names, sym.name))
+		{
+			assert(sym.kind == kinds[i], "%s is %s, not %s", sym.name, sym.kind, kinds[i]);
+			checked++;
+		}
+	}
+	test::eq(checked, 5);
+}

@@ -33,7 +33,7 @@ fn String get_node_symbol_name(Node* node)
 	}
 }
 
-fn SymbolKind to_symbol_kind(Node* node)
+fn SymbolKind to_symbol_kind(AnalyzerContext* context, Node* node)
 {
 	if (!node) return VARIABLE;
 	switch (node.kind)
@@ -49,7 +49,15 @@ fn SymbolKind to_symbol_kind(Node* node)
 		case ENUM_DECL: return ENUM;
 		case INTERFACE_DECL: return INTERFACE;
 		case TYPEDEF_DECL: return CLASS;
-		case ALIAS_DECL: return CLASS;
+		case ALIAS_DECL:
+			switch (node.as(AliasDecl).alias_kind)
+			{
+				case TYPE_ALIAS: return CLASS;
+				case MODULE_ALIAS: return MODULE;
+				case IDENT_ALIAS:
+					Node* named = query::aliased_declaration(context, node);
+					return named == node ? VARIABLE : to_symbol_kind(context, named);
+			}
 		case FAULT_DECL: return CONSTANT;
 		case FAULTDEF_DECL: return CONSTANT;
 		case ATTRDEF_DECL: return PROPERTY;
@@ -80,7 +88,7 @@ fn CompletionItemKind to_completion_kind(Node* node)
 		case ENUM_DECL: return ENUM;
 		case INTERFACE_DECL: return INTERFACE;
 		case TYPEDEF_DECL: return CLASS;
-		case ALIAS_DECL: return CLASS;
+		case ALIAS_DECL: return node.as(AliasDecl).alias_kind == MODULE_ALIAS ? MODULE : CLASS;
 		case FAULT_DECL: return CONSTANT;
 		case FAULTDEF_DECL: return CONSTANT;
 		case ATTRDEF_DECL: return KEYWORD;
@@ -137,7 +145,11 @@ fn void add_symbol(List{SymbolInformation}* out, String query_lower, String file
 	out.push({ .name = name, .kind = kind, .location = { .uri = file_uri, .range = to_lsp_range(range) }, .containerName = container });
 }
 
+<*
+ @require context != null : "Alias kinds are resolved through the analyzer"
+*>
 fn void collect_file_symbols(
+	AnalyzerContext* context,
 	SourceFile* sf,
 	String file_uri,
 	String query_lower,
@@ -198,7 +210,7 @@ fn void collect_file_symbols(
 		}
 
 		if (sname.len == 0) continue;
-		add_symbol(out_symbols, query_lower, file_uri, sname, to_symbol_kind(stmt), stmt.range, container);
+		add_symbol(out_symbols, query_lower, file_uri, sname, to_symbol_kind(context, stmt), stmt.range, container);
 
 		switch (stmt.kind)
 		{
