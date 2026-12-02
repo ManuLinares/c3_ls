@@ -1152,7 +1152,7 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 						String fname = fndecl.name.text();
 						if (fname.len > 0 && fuzzy_match(fname, ctx.prefix))
 						{
-							if (!offered.contains(fname) && seen.add(qname))
+							if (!offered.contains(fname) && query::is_symbol_accessible_at(ctx.ws.ctx, ctx.sf, ctx.loc, fn_info.node, fn_info.mod) && seen.add(qname))
 							{
 								add_global_match(ctx, &matches, fname, fn_info.node, fn_info.mod, fn_info.mod);
 							}
@@ -1173,7 +1173,7 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 					{
 						// Other modules must write an aliased function or variable as `module::name`.
 						bool needs_path = ty_info.node.kind == ALIAS_DECL && ty_info.node.as(AliasDecl).alias_kind == IDENT_ALIAS;
-						if (!offered.contains(tname) && seen.add(needs_path ? qname : tname))
+						if (!offered.contains(tname) && query::is_symbol_accessible_at(ctx.ws.ctx, ctx.sf, ctx.loc, ty_info.node, ty_info.mod) && seen.add(needs_path ? qname : tname))
 						{
 							add_global_match(ctx, &matches, tname, ty_info.node, ty_info.mod, needs_path ? ty_info.mod : "");
 						}
@@ -1194,7 +1194,7 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 						String mname = mac.name.text();
 						if (mname.len > 0 && fuzzy_match(mname, ctx.prefix))
 						{
-							if (!offered.contains(mname) && seen.add(qname))
+							if (!offered.contains(mname) && query::is_symbol_accessible_at(ctx.ws.ctx, ctx.sf, ctx.loc, mac_info.node, mac_info.mod) && seen.add(qname))
 							{
 								add_global_match(ctx, &matches, mname, mac_info.node, mac_info.mod, mac_info.mod);
 							}
@@ -1241,7 +1241,7 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 							String fname = fdecl.name.text();
 							if (fname.len > 0 && fuzzy_match(fname, ctx.prefix))
 							{
-								if (!offered.contains(fname) && seen.add(string::tformat("%s::%s", mod_ident, fname)))
+								if (!offered.contains(fname) && query::is_symbol_accessible_at(ctx.ws.ctx, ctx.sf, ctx.loc, fault_node, stmt_mod) && seen.add(string::tformat("%s::%s", mod_ident, fname)))
 								{
 									add_global_match(ctx, &matches, fname, fault_node, mod_ident, stmt_mod);
 								}
@@ -1255,7 +1255,7 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 						String fname = fdecl.name.text();
 						if (fname.len > 0 && fuzzy_match(fname, ctx.prefix))
 						{
-							if (!offered.contains(fname) && seen.add(string::tformat("%s::%s", mod_ident, fname)))
+							if (!offered.contains(fname) && query::is_symbol_accessible_at(ctx.ws.ctx, ctx.sf, ctx.loc, stmt, stmt_mod) && seen.add(string::tformat("%s::%s", mod_ident, fname)))
 							{
 								add_global_match(ctx, &matches, fname, stmt, mod_ident, stmt_mod);
 							}
@@ -1268,7 +1268,7 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 					if (sname.len > 0 && fuzzy_match(sname, ctx.prefix))
 					{
 						bool needs_path = stmt.kind == VAR_DECL;
-						if (!offered.contains(sname) && seen.add(needs_path ? string::tformat("%s::%s", mod_ident, sname) : sname))
+						if (!offered.contains(sname) && query::is_symbol_accessible_at(ctx.ws.ctx, ctx.sf, ctx.loc, stmt, stmt_mod) && seen.add(needs_path ? string::tformat("%s::%s", mod_ident, sname) : sname))
 						{
 							add_global_match(ctx, &matches, sname, stmt, mod_ident, needs_path ? stmt_mod : "");
 						}
