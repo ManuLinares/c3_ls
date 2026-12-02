@@ -132,7 +132,7 @@ fn sz scan_base_expression_start(SourceFile* sf, sz end)
 			if (i > 0 && is_name_token(tokens[i - 1])) i--;
 			if (tokens[i].kind == LBRACKET) return end;
 		}
-		else if (kind == STRING_LITERAL || kind == CHAR_LITERAL || kind == BYTES_LITERAL || is_name_token(tokens[i - 1]))
+		else if (kind == STRING_LITERAL || kind == CHAR_LITERAL || kind == BYTES_LITERAL || kind.is_int_literal() || kind.is_float_literal() || is_name_token(tokens[i - 1]))
 		{
 			i--;
 		}

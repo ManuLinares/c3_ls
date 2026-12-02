@@ -2973,8 +2973,13 @@ fn CompletionItem[]? collect(LspProject* project, Uri uri, LspPosition pos, Comp
 	};
 
 	ctx.prefix = utils::extract_prefix(sf.content, ctx.offset);
-	// A word starting with a digit is a number literal, which no name completes.
-	if (ctx.prefix.len && ctx.prefix[0].is_digit()) return items.array_view();
+	// No name completes a number literal, such as `10` or `1.`, that the cursor is in.
+	if (sz before = utils::tokens_before(sf, ctx.offset))
+	{
+		Token last = sf.lexer.tokens[before - 1];
+		bool is_number = last.kind.is_int_literal() || last.kind.is_float_literal();
+		if (is_number && utils::token_offset(sf.content, last) + last.value.len >= ctx.offset) return items.array_view();
+	}
 
 	// After `$$` only the compiler's builtins fit.
 	if (ctx.prefix.starts_with("$$"))

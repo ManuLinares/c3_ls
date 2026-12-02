@@ -473,10 +473,20 @@ macro String[] labels_at(String marked)
 fn void number_literal_offers_nothing()
 {
 	String source = "module t;\nconst EXP10 = 1;\nfn void exp10() {}\nfn void f()\n{\n\tint a = %s|\n}\n";
-	foreach (String number : { "10", "0x1F", "1.5f", "1e10", "10u8" })
+	foreach (String number : { "10", "0x1F", "1.5f", "1e10", "10u8", "1." })
 	{
 		String[] labels = labels_at(string::tformat(source, number));
 		assert(!labels.len, "`%s` offered %s", number, labels);
 	}
 	assert(labels_at(string::tformat(source, "exp1")).len, "an identifier with digits is still completed");
+}
+
+fn void float_literal_offers_its_methods()
+{
+	String source = "module t;\nfn double double.twice(self) => self * 2;\nfn void f()\n{\n\tdouble a = %s|\n}\n";
+	foreach (String base : { "1e3.", "1f.", "1.5.", "1.5.tw" })
+	{
+		String[] labels = labels_at(string::tformat(source, base));
+		assert(labels.len == 1 && labels[0] == "twice", "`%s` offered %s", base, labels);
+	}
 }
