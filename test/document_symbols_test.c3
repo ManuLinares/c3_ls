@@ -87,3 +87,17 @@ fn void aliases_have_the_kind_of_what_they_name()
 	}
 	test::eq(checked, 5);
 }
+
+fn void alias_chains_and_cycles_have_a_kind()
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+	proj.workspace.process_file("/virtual/alias_chain.c3", "module app;\nfn int add(int a) => a;\nalias plus = add;\nalias plus_again = plus;\nalias ping = pong;\nalias pong = ping;\n");
+	Uri u = uri::from_file_path(tmem, "/virtual/alias_chain.c3");
+	DString kinds;
+	kinds.tinit();
+	foreach (sym : symbols::get_document_symbols(&proj, u)!!) kinds.appendf("%s=%s ", sym.name, sym.kind);
+	test::eq(kinds.str_view(), string::tformat("app=%s add=%s plus=%s plus_again=%s ping=%s pong=%s ",
+		SymbolKind.MODULE, SymbolKind.FUNCTION, SymbolKind.FUNCTION, SymbolKind.FUNCTION, SymbolKind.VARIABLE, SymbolKind.VARIABLE));
+}

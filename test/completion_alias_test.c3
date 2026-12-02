@@ -1,7 +1,7 @@
 module lsp::completion_alias_test @test;
 import lsp, uri;
 
-const String OTHER = "module other;\nfn int add(int a, int b) => a + b;\nint counter;\nalias plus = add;\nalias count_alias = counter;\n";
+const String OTHER = "module other;\nfn int add(int a, int b) => a + b;\nint counter;\nalias plus = add;\nalias plus_again = plus;\nalias count_alias = counter;\n";
 
 <*
  The completion item labelled `label` after typing `typed` in `main`.
@@ -27,6 +27,7 @@ fn void function_alias_completes_as_function()
 	test::eq(item.kind, CompletionItemKind.FUNCTION);
 	test::eq(item.insertText, "other::plus(${1:a}, ${2:b})");
 	test::eq(item_after("ad", "add").insertText, "other::add(${1:a}, ${2:b})");
+	test::eq(item_after("plus_a", "plus_again").insertText, "other::plus_again(${1:a}, ${2:b})");
 }
 
 fn void variable_alias_completes_as_variable()

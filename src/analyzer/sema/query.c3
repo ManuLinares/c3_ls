@@ -1255,7 +1255,9 @@ fn String type_of_symbol(AnalyzerContext* context, SourceFile* sf, Node* sym, Lo
 }
 
 <*
- The declaration an alias of a function or variable names; `node` itself for anything else, or when it can't be resolved.
+ The declaration an alias of a function or variable names, through aliases of
+ aliases; `node` itself for anything else. An alias whose target can't be
+ resolved, or that is part of a cycle, is returned as is.
 *>
 fn Node* aliased_declaration(AnalyzerContext* context, Node* node)
 {
@@ -1264,7 +1266,10 @@ fn Node* aliased_declaration(AnalyzerContext* context, Node* node)
 	SourceFile*? alias_sf = source_file::file_of(context, node);
 	if (catch alias_target, alias_sf) return node;
 	Ident* ident = alias_target.kind == IDENT_EXPR ? alias_target.as(IdentExpr).ident : null;
-	if (try target = resolve_name(context, alias_sf, alias_target, null, ident ? ident.range.start : alias_target.range.start) && target != node) return target;
+	if (try target = resolve_name(context, alias_sf, alias_target, null, ident ? ident.range.start : alias_target.range.start) && target != node)
+	{
+		@resolving(node) { return aliased_declaration(context, target); };
+	}
 	return node;
 }
 

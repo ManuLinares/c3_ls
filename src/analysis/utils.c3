@@ -56,7 +56,7 @@ fn SymbolKind to_symbol_kind(AnalyzerContext* context, Node* node)
 				case MODULE_ALIAS: return MODULE;
 				case IDENT_ALIAS:
 					Node* named = query::aliased_declaration(context, node);
-					return named == node ? VARIABLE : to_symbol_kind(context, named);
+					return named.kind == ALIAS_DECL ? VARIABLE : to_symbol_kind(context, named);
 			}
 		case FAULT_DECL: return CONSTANT;
 		case FAULTDEF_DECL: return CONSTANT;
