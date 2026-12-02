@@ -253,6 +253,11 @@ fn String value_type(Node* node, String symbol_name) @local
 	}
 }
 
+fn String symbol_data(String base_identifier, String symbol_name) @local
+{
+	return base_identifier.len ? string::tformat("symbol:%s:%s", base_identifier, symbol_name) : string::tformat("symbol:%s", symbol_name);
+}
+
 <*
  Leading part of a symbol's `sortText`.
 *>
@@ -318,16 +323,6 @@ fn void add_symbol_completion(
 		filter_text = symbol_name;
 	}
 
-	String data_str = "";
-	if (base_identifier.len > 0)
-	{
-		data_str = string::tformat("symbol:%s:%s", base_identifier, symbol_name);
-	}
-	else
-	{
-		data_str = string::tformat("symbol:%s", symbol_name);
-	}
-
 	items.push(
 	{
 		.label = symbol_name,
@@ -337,7 +332,7 @@ fn void add_symbol_completion(
 		.insertTextFormat = format,
 		.filterText = filter_text,
 		.sortText = string::tformat("%s%s_%s", rank_prefix(ctx, symbol_name, node_type), query::is_module_visible_at(ctx.ws.ctx, ctx.sf, ctx.loc, base_identifier) ? "" : "z", symbol_name),
-		.data = data_str,
+		.data = symbol_data(base_identifier, symbol_name),
 		.textEdit = text_edit
 	}
 	);
@@ -1116,7 +1111,8 @@ fn int ranked_match_before(GlobalMatch* a, GlobalMatch* b) @local
 	int order = a.rank.compare_to(b.rank);
 	if (order) return order;
 	if (a.hidden != b.hidden) return a.hidden ? 1 : -1;
-	return a.name.compare_to(b.name);
+	order = a.name.compare_to(b.name);
+	return order ? order : symbol_data(a.mod, a.name).compare_to(symbol_data(b.mod, b.name));
 }
 
 fn void provide_global(Context* ctx, List{CompletionItem}* items)
@@ -2847,12 +2843,15 @@ fn CompletionItem[]? resolve(LspProject* project, Uri uri, LspPosition pos, Comp
 }
 
 <*
- Client order: by `sortText`, the label when it has none, then by label.
+ Client order: by `sortText`, the label when it has none, then by label;
+ same-named symbols of different modules by `data`, which holds the module.
 *>
 fn int ranked_before(CompletionItem* a, CompletionItem* b) @local
 {
 	int order = (a.sortText ?: a.label).compare_to(b.sortText ?: b.label);
-	return order ? order : a.label.compare_to(b.label);
+	if (order) return order;
+	order = a.label.compare_to(b.label);
+	return order ? order : a.data.compare_to(b.data);
 }
 
 fn CompletionItem[]? collect(LspProject* project, Uri uri, LspPosition pos, CompletionContext context) @local
