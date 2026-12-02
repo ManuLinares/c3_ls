@@ -440,6 +440,7 @@ fn void update_section_visibility(ParseContext* ctx, ModuleDecl* md)
 fn void apply_section_visibility_default(ParseContext* ctx, Node* node)
 {
 	if (!node || ctx.current_section_visibility == Visibility.PUBLIC) return;
+	if (node.kind == ALIAS_DECL && node.as(AliasDecl).alias_kind == MODULE_ALIAS) return;
 
 	bool has_explicit_vis = false;
 	foreach (attr : cursor::attributes(node))

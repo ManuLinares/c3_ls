@@ -52,3 +52,30 @@ fn void type_position_offers_only_visible_types()
 	quicksort(labels.array_view());
 	test::eq(labels.array_view(), (String[]){ "HidPublic", "HidType" });
 }
+
+<*
+ Whether `hid_mod`, a module alias in the first section of `other`, is offered
+ after typing `hid` in a function following `between`.
+*>
+macro bool module_alias_offered(String between)
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+	String src = string::tformat("module other @private;\nimport std::io;\nalias hid_mod = module std::io;\n%sfn void main()\n{\n\thid\n}\n", between);
+	proj.workspace.process_file("/virtual/both.c3", src);
+	Uri u = uri::from_file_path(tmem, "/virtual/both.c3");
+	sz line = src.count("\n") - 2;
+	foreach (item : completion::resolve(&proj, u, { .line = (uint)line, .character = 4 })!!)
+	{
+		if (item.label == "hid_mod") return true;
+	}
+	return false;
+}
+
+fn void module_alias_offered_only_in_its_section()
+{
+	assert(module_alias_offered(""), "missing in its own section");
+	assert(!module_alias_offered("module app;\nimport other;\n"), "offered in another module");
+	assert(!module_alias_offered("module other;\n"), "offered in another section of its module");
+}

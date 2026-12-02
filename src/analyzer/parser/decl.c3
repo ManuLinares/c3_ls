@@ -254,6 +254,8 @@ fn Node* parse_alias_decl(ContextScope scope)
 	if (ctx.is(MODULE))
 	{
 		node.alias_kind = MODULE_ALIAS;
+		// c3c keeps a module alias to its module section, whatever the section's visibility.
+		node.visibility = LOCAL;
 		advance(ctx);
 		node.target.set(parse_path_expr(scope));
 	}
