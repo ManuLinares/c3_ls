@@ -1,5 +1,5 @@
 module lsp::completion_visibility_test @test;
-import lsp, uri, std::collections::list;
+import lsp, uri, std::collections::list, std::sort;
 
 const String OTHER = "module other;\nfn void hidden_local() @local {}\nfn void hidden_private() @private {}\nfn void hid_public() {}\n";
 
@@ -33,4 +33,22 @@ fn void private_offered_through_public_import()
 	String[] labels = labels_after_hid("import other @public;");
 	assert(@ok(array::index_of(labels, "hidden_private")), "hidden_private missing");
 	assert(!@ok(array::index_of(labels, "hidden_local")), "hidden_local offered");
+}
+
+fn void type_position_offers_only_visible_types()
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+	proj.workspace.process_file("/virtual/other.c3", "module other;\nstruct HidPublic { int x; }\nstruct HidPrivate @private { int x; }\nstruct HidLocal @local { int x; }\nfn void hid_fn() {}\nalias hid_alias = hid_fn;\nalias hid_mod = module other;\nalias HidType = int;\n");
+	proj.workspace.process_file("/virtual/app.c3", "module app;\nimport other;\nfn Hid\n");
+	Uri u = uri::from_file_path(tmem, "/virtual/app.c3");
+	List{String} labels;
+	labels.tinit();
+	foreach (item : completion::resolve(&proj, u, { .line = 2, .character = 6 })!!)
+	{
+		if (item.label.to_lower_tcopy().starts_with("hid")) labels.push(item.label.tcopy());
+	}
+	quicksort(labels.array_view());
+	test::eq(labels.array_view(), (String[]){ "HidPublic", "HidType" });
 }

@@ -1305,17 +1305,17 @@ fn void provide_global_types_only(Context* ctx, List{CompletionItem}* items)
 	if (ctx.ws.ctx.registry)
 	{
 		Registry* reg = ctx.ws.ctx.registry;
-		reg.types.@each(; qname, ty_info)
+		reg.types.@each(; qname, head)
 		{
-			if (ty_info && ty_info.node)
+			for (TypeInfo* ty_info = head; ty_info; ty_info = ty_info.next)
 			{
-				String tname = cursor::spelling(ty_info.node, tmem);
-				if (tname.len > 0 && fuzzy_match(tname, ctx.prefix))
+				Node* node = ty_info.node;
+				// The registry keeps every alias with the types; only type aliases name one.
+				if (!node || (node.kind == ALIAS_DECL && node.as(AliasDecl).alias_kind != TYPE_ALIAS)) continue;
+				String tname = cursor::spelling(node, tmem);
+				if (tname.len > 0 && fuzzy_match(tname, ctx.prefix) && query::is_symbol_accessible_at(ctx.ws.ctx, ctx.sf, ctx.loc, node, ty_info.mod) && seen_symbols.add(tname))
 				{
-					if (seen_symbols.add(tname))
-					{
-						add_symbol_completion(ctx, items, tname, ty_info.node, ty_info.mod, ctx.prefix);
-					}
+					add_symbol_completion(ctx, items, tname, node, ty_info.mod, ctx.prefix);
 				}
 			}
 		};
