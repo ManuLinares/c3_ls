@@ -1240,12 +1240,11 @@ fn String type_of_symbol(AnalyzerContext* context, SourceFile* sf, Node* sym, Lo
 					if (t.len > 0) return t;
 					break;
 				}
-				// `alias tmem = current_temp;` has the type of what it names, resolved where declared.
-				SourceFile* alias_sf = source_file::file_of(context, sym) ?? sf;
-				Ident* ident = alias_target.kind == IDENT_EXPR ? alias_target.as(IdentExpr).ident : null;
-				if (try target = resolve_name(context, alias_sf, alias_target, null, ident ? ident.range.start : alias_target.range.start) && target != sym)
+				// `alias tmem = current_temp;` has the type of what it names.
+				Node* target = aliased_declaration(context, sym);
+				if (target != sym)
 				{
-					@resolving(sym) { return type_of_symbol(context, alias_sf, target); };
+					@resolving(sym) { return type_of_symbol(context, source_file::file_of(context, target) ?? sf, target); };
 				}
 			}
 		default:
@@ -2073,14 +2072,7 @@ fn GenericDecl*? generics_of(Node* node)
 <*
  Whether `node` is generic: declared with generic parameters, or in a generic module section.
 *>
-fn bool is_generic_decl(AnalyzerContext* context, Node* node)
-{
-	if (@ok(generics_of(node))) return true;
-	SourceFile*? sf = source_file::file_of(context, node);
-	if (catch sf) return false;
-	sz section = section_at(sf, node.range.start);
-	return section >= 0 && @ok(generics_of(sf.ast.statements[sf.ast.module_decls[section]]));
-}
+fn bool is_generic_decl(AnalyzerContext* context, Node* node) => @ok(generic_params(context, node));
 
 <*
  Name a generic parameter is referenced by.
@@ -2768,13 +2760,9 @@ fn GenericDecl*? generic_params(AnalyzerContext* context, Node* decl) @private
 {
 	if (try own = generics_of(decl)) return own;
 	SourceFile* sf = source_file::file_of(context, decl)!;
-	GenericDecl*? section = NOT_FOUND~;
-	foreach (stmt : sf.ast.statements)
-	{
-		if (stmt == decl) return section;
-		if (stmt && stmt.kind == MODULE_DECL) section = generics_of(stmt);
-	}
-	return NOT_FOUND~;
+	sz section = section_at(sf, decl.range.start);
+	if (section < 0) return NOT_FOUND~;
+	return generics_of(sf.ast.statements[sf.ast.module_decls[section]]);
 }
 
 <*
