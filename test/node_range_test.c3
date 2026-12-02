@@ -117,3 +117,16 @@ fn void unfinished_initializer_keeps_the_statement_after_it() @test
 	foreach (stmt : sf.ast.statements[1].as(FnDecl).body.get()!!.as(CompoundStmt).statements) kinds.appendf("%s ", stmt.kind);
 	test::eq(kinds.str_view(), "VAR_DECL IF_STMT VAR_DECL ");
 }
+
+fn void missing_operand_keeps_the_body_of_its_if() @test
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+	proj.workspace.process_file("/virtual/missing_operand.c3", "module t;\nfn void f(int c)\n{\n\tif (c == ) {}\n\tint z = 1;\n}\n");
+	SourceFile* sf = proj.workspace.get_source_file_by_path("/virtual/missing_operand.c3")!!;
+	DString kinds;
+	kinds.tinit();
+	foreach (stmt : sf.ast.statements[1].as(FnDecl).body.get()!!.as(CompoundStmt).statements) kinds.appendf("%s ", stmt.kind);
+	test::eq(kinds.str_view(), "IF_STMT VAR_DECL ");
+}

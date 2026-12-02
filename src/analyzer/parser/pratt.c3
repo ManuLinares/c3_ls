@@ -259,7 +259,17 @@ fn Node* parse_prefix_expr(ContextScope scope)
 			// The lexer has reported its error tokens.
 			if (!ctx.is(ERROR)) diagnostics::error(ctx.context, ctx.current.range, "An expression was expected.");
 			Node* error = ctx.ast.error(ctx.current.range);
-			advance(ctx);
+			// A closing token, as in `if (c == )`, ends the enclosing construct, which consumes it.
+			switch (t.kind)
+			{
+				case RPAREN:
+				case RBRACKET:
+				case RBRACE:
+				case EOS:
+					break;
+				default:
+					advance(ctx);
+			}
 			return error;
 	}
 }
