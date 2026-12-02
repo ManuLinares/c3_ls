@@ -104,3 +104,16 @@ fn void statement_ranges_end_at_their_last_token() @test
 	assert(ends_with(first[NodeKind.DESIGNATED_INITIALIZER_EXPR.ordinal], ".a = 1"));
 	assert(ends_with(generic_type, "Box{int}"));
 }
+
+fn void unfinished_initializer_keeps_the_statement_after_it() @test
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+	proj.workspace.process_file("/virtual/unfinished_init.c3", "module t;\nfn void f(int c)\n{\n\tint chosen = \n\tif (c == 1) {}\n\tint z = 1;\n}\n");
+	SourceFile* sf = proj.workspace.get_source_file_by_path("/virtual/unfinished_init.c3")!!;
+	DString kinds;
+	kinds.tinit();
+	foreach (stmt : sf.ast.statements[1].as(FnDecl).body.get()!!.as(CompoundStmt).statements) kinds.appendf("%s ", stmt.kind);
+	test::eq(kinds.str_view(), "VAR_DECL IF_STMT VAR_DECL ");
+}

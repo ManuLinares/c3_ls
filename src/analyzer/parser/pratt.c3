@@ -168,14 +168,16 @@ fn Node* parse_expr(ContextScope scope, Precedence min_bp = LOWEST)
 }
 
 <*
- Expression where only a value fits. A declaration there, as in
- `int a = ⏎ Foo b = 1;` while typing, is left to the caller and the value
- is reported missing.
+ Expression where only a value fits. A declaration or statement there, as in
+ `int a = ⏎ Foo b = 1;` or `int a = ⏎ if (x) {}` while typing, is left to
+ the caller and the value is reported missing.
 *>
 fn Node* parse_value_expr(ContextScope scope)
 {
 	ParseContext* ctx = scope.ctx;
-	if (!starts_declaration(ctx)) return parse_expr(scope);
+	TokenKind kind = ctx.current.kind;
+	bool starts_statement_only = kind != LBRACE && is_token_start_of_stmt(kind) && !starts_expression_statement(kind);
+	if (!starts_statement_only && !starts_declaration(ctx)) return parse_expr(scope);
 	diagnostics::error(ctx.context, ctx.current.range, "Expected an expression");
 	return ctx.ast.error(ctx.current.range);
 }
