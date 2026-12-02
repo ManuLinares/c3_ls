@@ -1078,6 +1078,14 @@ fn bool provide_submodules(Context* ctx, List{CompletionItem}* items, String bas
 	return matched;
 }
 
+<*
+ Whether `node` aliases a function or variable, which other modules name with its module path like the original.
+*>
+fn bool is_ident_alias(Node* node) @local
+{
+	return node.kind == ALIAS_DECL && node.as(AliasDecl).alias_kind == IDENT_ALIAS;
+}
+
 struct GlobalMatch @local
 {
 	String name;
@@ -1159,9 +1167,10 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 				String tname = cursor::spelling(ty_info.node, tmem);
 				if (tname.len > 0 && fuzzy_match(tname, ctx.prefix))
 				{
-					if (!offered.contains(tname) && seen.add(tname))
+					bool needs_path = is_ident_alias(ty_info.node);
+					if (!offered.contains(tname) && seen.add(needs_path ? qname : tname))
 					{
-						add_global_match(ctx, &matches, tname, ty_info.node, ty_info.mod);
+						add_global_match(ctx, &matches, tname, ty_info.node, ty_info.mod, needs_path ? ty_info.mod : "");
 					}
 				}
 			}
@@ -1237,7 +1246,7 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 					String sname = cursor::spelling(stmt, tmem);
 					if (sname.len > 0 && fuzzy_match(sname, ctx.prefix))
 					{
-						bool needs_path = stmt.kind == FN_DECL || stmt.kind == MACRO_DECL || stmt.kind == VAR_DECL;
+						bool needs_path = stmt.kind == FN_DECL || stmt.kind == MACRO_DECL || stmt.kind == VAR_DECL || is_ident_alias(stmt);
 						if (!offered.contains(sname) && seen.add(needs_path ? string::tformat("%s::%s", mod_ident, sname) : sname))
 						{
 							add_global_match(ctx, &matches, sname, stmt, mod_ident, needs_path ? stmt_mod : "");

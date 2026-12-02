@@ -46,3 +46,22 @@ fn void equal_rank_same_names_cut_by_module()
 	}
 	test::eq(kept, "gfx::pz();");
 }
+
+fn void function_alias_is_one_symbol_with_module_path()
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+	proj.workspace.process_file("/virtual/lib.c3", "module lib;\nfn void dt() @feat(!WIN32) {}\n");
+	proj.workspace.process_file("/virtual/lib_win.c3", "module lib @feat(WIN32);\nfn void dt_w() {}\nalias dt = dt_w;\n");
+	proj.workspace.process_file("/virtual/app.c3", "module app;\nimport lib;\nfn void main()\n{\n\tdt\n}\n");
+	Uri u = uri::from_file_path(tmem, "/virtual/app.c3");
+	int count;
+	foreach (item : completion::resolve(&proj, u, { .line = 4, .character = 3 })!!)
+	{
+		if (item.label != "dt") continue;
+		count++;
+		assert(item.insertText.starts_with("lib::dt"), "inserted as %s", item.insertText);
+	}
+	test::eq(count, 1);
+}
