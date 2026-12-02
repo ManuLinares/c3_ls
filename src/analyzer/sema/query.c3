@@ -474,6 +474,41 @@ fn bool settles(AnalyzerContext* context, SourceFile* sf, Location loc, Module* 
 }
 
 <*
+ The module alias `name` declared in the module section of `sf` at `loc`.
+*>
+fn AliasDecl*? module_alias_at(SourceFile* sf, Location loc, String name)
+{
+	if (!sf) return NOT_FOUND~;
+	sz start_idx = 0;
+	sz end_idx = 0;
+	get_module_section_stmt_range(sf, loc, &start_idx, &end_idx);
+	for (sz i = start_idx; i < end_idx; i++)
+	{
+		Node* stmt = sf.ast.statements.get(i);
+		if (!stmt || stmt.kind != ALIAS_DECL) continue;
+		AliasDecl* ad = stmt.as(AliasDecl);
+		if (try target = ad.target.get() && ad.alias_kind == MODULE_ALIAS && ad.name.is(name) && target.kind == PATH_EXPR) return ad;
+	}
+	return NOT_FOUND~;
+}
+
+<*
+ Name of the module `ad` stands for.
+*>
+fn String module_alias_target(AliasDecl* ad) => ad.target.get()!!.as(PathExpr).path.text.strip_suffix("::");
+
+<*
+ Declaration the module path `mod_name` written at `loc` refers to: the module
+ alias it goes through, else the first declaration of its module.
+*>
+fn Node*? module_path_decl(AnalyzerContext* context, SourceFile* sf, Location loc, String mod_name) @local
+{
+	Module* mod = resolve_module_for_prefix(context, sf, loc, mod_name)!;
+	if (try ad = module_alias_at(sf, loc, mod_name) && module_alias_target(ad) == mod.name) return (Node*)ad;
+	return mod.module_decls.len() ? (Node*)mod.module_decls.get(0) : NOT_FOUND~;
+}
+
+<*
  Module the prefix `mod_prefix` names at `loc` of `sf`: an exact name, a module
  alias, an import or a sub-module of one, tried in that order. With `symbol`,
  the first of those declaring it, as c3c resolves `env::tget_var` to
@@ -494,28 +529,9 @@ fn Module*? resolve_module_for_prefix(AnalyzerContext* context, SourceFile* sf, 
 
 	String caller_mod = caller_module(sf, loc);
 
-	if (sf)
+	if (try ad = module_alias_at(sf, loc, mod_prefix) && try target_mod = context.modules.get(module_alias_target(ad)))
 	{
-		sz start_idx = 0;
-		sz end_idx = 0;
-		get_module_section_stmt_range(sf, loc, &start_idx, &end_idx);
-		for (sz i = start_idx; i < end_idx; i++)
-		{
-			Node* stmt = sf.ast.statements.get(i);
-			if (stmt && stmt.kind == ALIAS_DECL)
-			{
-				AliasDecl* ad = stmt.as(AliasDecl);
-				if (try target = ad.target.get() && ad.alias_kind == MODULE_ALIAS && ad.name.is(mod_prefix) && target.kind == PATH_EXPR)
-				{
-					PathExpr* pe = target.as(PathExpr);
-					String target_path = pe.path.text.strip_suffix("::");
-					if (try target_mod = context.modules.get(target_path))
-					{
-						if (settles(context, sf, loc, target_mod, symbol, all, &candidates)) return target_mod;
-					}
-				}
-			}
-		}
+		if (settles(context, sf, loc, target_mod, symbol, all, &candidates)) return target_mod;
 	}
 
 	if (sf)
@@ -3070,10 +3086,7 @@ fn Node*? resolve_symbol_at(AnalyzerContext* context, SourceFile* sf, Location l
 		String mod_name = path_expr.path.text.strip_suffix("::");
 		if (context && mod_name.len > 0)
 		{
-			if (try mod = resolve_module_for_prefix(context, sf, loc, mod_name) && mod.module_decls.len() > 0)
-			{
-				return (Node*)mod.module_decls.get(0);
-			}
+			if (try decl = module_path_decl(context, sf, loc, mod_name)) return decl;
 		}
 		return target_node;
 	}
@@ -3132,10 +3145,7 @@ fn Node*? resolve_name(AnalyzerContext* context, SourceFile* sf, Node* target_no
 				String mod_path = pe.path.text.strip_suffix("::");
 				if (context && mod_path.len > 0)
 				{
-					if (try mod = resolve_module_for_prefix(context, sf, loc, mod_path) && mod.module_decls.len() > 0)
-					{
-						return (Node*)mod.module_decls.get(0);
-					}
+					if (try decl = module_path_decl(context, sf, loc, mod_path)) return decl;
 				}
 				return NOT_FOUND~;
 			}
