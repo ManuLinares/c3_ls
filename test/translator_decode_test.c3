@@ -35,6 +35,13 @@ fn void initialize_root_path_fallback_and_option_spellings()
 	test::eq(decode(`{"id":1,"method":"initialize","params":{"initializationOptions":{"compiler_path":"/c"}}}`).params.initialize.options().compiler_path, "/c");
 }
 
+fn void initialize_reads_multiline_token_support()
+{
+	test::eq(decode(`{"id":1,"method":"initialize","params":{"capabilities":{"textDocument":{"semanticTokens":{"multilineTokenSupport":true,"formats":["relative"]}}}}}`).params.initialize.capabilities.text_document.semantic_tokens.multiline_token_support, true);
+	test::eq(decode(`{"id":1,"method":"initialize","params":{"capabilities":{"textDocument":{"semanticTokens":{"multilineTokenSupport":false}}}}}`).params.initialize.capabilities.text_document.semantic_tokens.multiline_token_support, false);
+	test::eq(decode(`{"id":1,"method":"initialize","params":{}}`).params.initialize.capabilities.text_document.semantic_tokens.multiline_token_support, false);
+}
+
 fn void string_id_is_kept()
 {
 	LspMessage msg = decode(`{"jsonrpc":"2.0","id":"a1","method":"shutdown"}`);

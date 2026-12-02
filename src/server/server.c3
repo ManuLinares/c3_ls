@@ -6,6 +6,7 @@ bool is_ready;
 bool cli_std_path_set;
 bool cli_compiler_path_set;
 bool running @local;
+ClientCapabilities client_capabilities @local;
 LogLevel log_level;
 String log_path;
 String std_path;
@@ -482,6 +483,7 @@ fn void? on_initialize(LspMessage* message, InitializeParams* params)
 		}
 	}
 
+	client_capabilities = params.capabilities;
 	if (params.trace == TraceKind.VERBOSE) log::set_priority_all(VERBOSE);
 	if (try pid = params.process_id.value()) watch_parent_process(pid);
 	WorkspaceFolder[] folders = params.workspace_folders;
@@ -594,7 +596,7 @@ fn void? on_rename(LspMessage* message, RenameParams* params)
 fn void? on_semantic_tokens(LspMessage* message, SemanticTokensParams* params)
 {
 	Document doc = open_document(params.text_document.uri)!;
-	SemanticTokensResult? tokens_res = semantic_tokens::compute_semantic_tokens(doc.project, doc.uri);
+	SemanticTokensResult? tokens_res = semantic_tokens::compute_semantic_tokens(doc.project, doc.uri, client_capabilities.text_document.semantic_tokens.multiline_token_support);
 	respond{SemanticTokensResult}(message, tokens_res ?? { .data = {} });
 }
 

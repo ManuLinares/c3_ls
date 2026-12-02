@@ -102,6 +102,21 @@ struct InitializationOptions
 	String stdlib_path;
 }
 
+struct SemanticTokensClientCapabilities
+{
+	bool multiline_token_support @Json("multilineTokenSupport");
+}
+
+struct TextDocumentClientCapabilities
+{
+	SemanticTokensClientCapabilities semantic_tokens @Json("semanticTokens");
+}
+
+struct ClientCapabilities
+{
+	TextDocumentClientCapabilities text_document @Json("textDocument");
+}
+
 struct InitializeParams
 {
 	Nullable{int} process_id @Json("processId");
@@ -112,6 +127,7 @@ struct InitializeParams
 	TraceKind trace;
 	WorkspaceFolder[] workspace_folders @Json("workspaceFolders");
 	Object* initialization_options @Json("initializationOptions");
+	ClientCapabilities capabilities;
 }
 
 <*

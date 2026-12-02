@@ -283,3 +283,37 @@ fn void hover_after_emoji_uses_utf16_columns()
 	String text = hover::hover(&proj, doc_uri, { .line = 4, .character = 24 })!!;
 	assert(text.contains("String name"), "%s", text);
 }
+
+const String MULTILINE_COMMENTS_SOURCE = "module m;\n<*\n first line\r\n second line\n*>\nfn void f() {}\n";
+
+macro String comment_tokens(bool multiline_tokens)
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+	proj.workspace.process_file("/virtual/multiline_comments.c3", MULTILINE_COMMENTS_SOURCE);
+	Uri doc_uri = uri::from_file_path(mem, "/virtual/multiline_comments.c3");
+	defer doc_uri.free();
+
+	uint[] data = semantic_tokens::compute_semantic_tokens(&proj, doc_uri, multiline_tokens)!!.data;
+	DString out = dstring::temp();
+	uint line;
+	uint col;
+	for (sz i = 0; i < data.len; i += 5)
+	{
+		line += data[i];
+		col = data[i] == 0 ? col + data[i + 1] : data[i + 1];
+		if (data[i + 3] == SemanticTokenType.COMMENT.ordinal) out.appendf("%d:%d:%d ", line, col, data[i + 2]);
+	}
+	return out.str_view();
+}
+
+fn void semantic_tokens_split_multiline_comments()
+{
+	test::eq(comment_tokens(false), "1:0:2 2:1:10 3:0:12 4:0:2 ");
+}
+
+fn void semantic_tokens_keep_multiline_comments_when_supported()
+{
+	test::eq(comment_tokens(true), "1:0:2 2:1:25 4:0:2 ");
+}

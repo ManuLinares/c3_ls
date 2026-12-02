@@ -68,7 +68,7 @@ const String[] TOKEN_MODIFIERS = @legend(SemanticTokenModifier);
 fn String[] get_token_types() => TOKEN_TYPES;
 fn String[] get_token_modifiers() => TOKEN_MODIFIERS;
 
-fn SemanticTokensResult? compute_semantic_tokens(LspProject* project, Uri uri)
+fn SemanticTokensResult? compute_semantic_tokens(LspProject* project, Uri uri, bool multiline_tokens = false)
 {
 	SourceFile* sf = project.workspace.get_source_file_by_path(uri.path)!;
 	if (!sf.lexer) return {.data = {} };
@@ -238,17 +238,33 @@ fn SemanticTokensResult? compute_semantic_tokens(LspProject* project, Uri uri)
 				}
 		}
 
-		uint delta_line = line - prev_line;
-		uint delta_col = delta_line == 0 ? col - prev_col : col;
+		// Without client multiline support, a token spanning lines goes out as one token per line.
+		String rest = tok.value;
+		while (true)
+		{
+			sz end = rest.len;
+			if (!multiline_tokens) end = rest.index_of_char('\n') ?? rest.len;
+			if (end < rest.len) len = (uint)core::utf16_units(rest[:end].trim_right("\r"));
+			if (len > 0)
+			{
+				uint delta_line = line - prev_line;
+				uint delta_col = delta_line == 0 ? col - prev_col : col;
 
-		encoded_data.push(delta_line);
-		encoded_data.push(delta_col);
-		encoded_data.push(len);
-		encoded_data.push(t_type.ordinal);
-		encoded_data.push(t_mods);
+				encoded_data.push(delta_line);
+				encoded_data.push(delta_col);
+				encoded_data.push(len);
+				encoded_data.push(t_type.ordinal);
+				encoded_data.push(t_mods);
 
-		prev_line = line;
-		prev_col = col;
+				prev_line = line;
+				prev_col = col;
+			}
+			if (end == rest.len) break;
+			rest = rest[end + 1..];
+			line++;
+			col = 0;
+			len = (uint)core::utf16_units(rest);
+		}
 	}
 
 	return {
