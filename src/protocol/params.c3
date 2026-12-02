@@ -107,9 +107,27 @@ struct SemanticTokensClientCapabilities
 	bool multiline_token_support @Json("multilineTokenSupport");
 }
 
+struct CompletionResolveSupport
+{
+	String[] properties;
+}
+
+struct CompletionItemClientCapabilities
+{
+	bool snippet_support @Json("snippetSupport");
+	bool label_details_support @Json("labelDetailsSupport");
+	CompletionResolveSupport resolve_support @Json("resolveSupport");
+}
+
+struct CompletionClientCapabilities
+{
+	CompletionItemClientCapabilities completion_item @Json("completionItem");
+}
+
 struct TextDocumentClientCapabilities
 {
 	SemanticTokensClientCapabilities semantic_tokens @Json("semanticTokens");
+	CompletionClientCapabilities completion;
 }
 
 struct ClientCapabilities

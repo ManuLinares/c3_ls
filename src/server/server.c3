@@ -6,7 +6,18 @@ bool is_ready;
 bool cli_std_path_set;
 bool cli_compiler_path_set;
 bool running @local;
-ClientCapabilities client_capabilities @local;
+ClientSupport client @local;
+<*
+ What the client declared it supports in its initialize request.
+*>
+struct ClientSupport
+{
+	bool multiline_tokens;
+	bool snippets;
+	bool label_details;
+	bool resolves_detail;
+}
+
 LogLevel log_level;
 String log_path;
 String std_path;
@@ -483,7 +494,16 @@ fn void? on_initialize(LspMessage* message, InitializeParams* params)
 		}
 	}
 
-	client_capabilities = params.capabilities;
+	CompletionItemClientCapabilities completion_item = params.capabilities.text_document.completion.completion_item;
+	client = {
+		.multiline_tokens = params.capabilities.text_document.semantic_tokens.multiline_token_support,
+		.snippets = completion_item.snippet_support,
+		.label_details = completion_item.label_details_support,
+	};
+	foreach (property : completion_item.resolve_support.properties)
+	{
+		if (property == "detail") client.resolves_detail = true;
+	}
 	if (params.trace == TraceKind.VERBOSE) log::set_priority_all(VERBOSE);
 	if (try pid = params.process_id.value()) watch_parent_process(pid);
 	WorkspaceFolder[] folders = params.workspace_folders;
@@ -526,7 +546,14 @@ fn void? on_completion(LspMessage* message, CompletionParams* params)
 {
 	Document doc = open_document(params.text_document.uri)!;
 	CompletionItem[]? items = completion::resolve(doc.project, doc.uri, params.position, params.context);
-	if (try list = items) foreach (&item : list) item.compact();
+	if (try list = items)
+	{
+		foreach (&item : list)
+		{
+			if (!client.snippets) item.drop_snippet();
+			item.compact(client.label_details, client.resolves_detail);
+		}
+	}
 	respond{CompletionResult}(message, {
 		.isIncomplete = true,
 		.items = items ?? {},
@@ -596,7 +623,7 @@ fn void? on_rename(LspMessage* message, RenameParams* params)
 fn void? on_semantic_tokens(LspMessage* message, SemanticTokensParams* params)
 {
 	Document doc = open_document(params.text_document.uri)!;
-	SemanticTokensResult? tokens_res = semantic_tokens::compute_semantic_tokens(doc.project, doc.uri, client_capabilities.text_document.semantic_tokens.multiline_token_support);
+	SemanticTokensResult? tokens_res = semantic_tokens::compute_semantic_tokens(doc.project, doc.uri, client.multiline_tokens);
 	respond{SemanticTokensResult}(message, tokens_res ?? { .data = {} });
 }
 

@@ -102,16 +102,48 @@ struct CompletionItem
 }
 
 <*
- Drops what a client infers, to keep a long list small: `insertText` and
- `filterText` equal to the label, the plain-text format, and `detail` when it
- repeats `labelDetails.description`, which completionItem/resolve restores.
+ Drops what the client infers, to keep a long list small: `insertText` and
+ `filterText` equal to the label, the plain-text format, and of a `detail`
+ repeated in `labelDetails.description`, the copy the client does without.
 *>
-fn void CompletionItem.compact(&self)
+fn void CompletionItem.compact(&self, bool shows_label_details, bool resolves_detail)
 {
 	if (self.insertText == self.label) self.insertText = "";
 	if (self.filterText == self.label) self.filterText = "";
 	if (self.insertTextFormat == PLAIN_TEXT) self.insertTextFormat = {};
-	if (self.detail == self.labelDetails.description) self.detail = "";
+	if (self.detail != self.labelDetails.description) return;
+	if (!shows_label_details)
+	{
+		self.labelDetails.description = "";
+	}
+	else if (resolves_detail)
+	{
+		self.detail = "";
+	}
+}
+
+<*
+ For clients without snippets: a snippet becomes its unescaped text before the
+ first tab stop, so the cursor ends where that stop was.
+*>
+fn void CompletionItem.drop_snippet(&self)
+{
+	if (self.insertTextFormat != SNIPPET) return;
+	self.insertTextFormat = PLAIN_TEXT;
+	self.insertText = text_before_first_stop(self.insertText);
+	if (self.textEdit) self.textEdit.newText = text_before_first_stop(self.textEdit.newText);
+}
+
+fn String text_before_first_stop(String snippet) @local
+{
+	DString out;
+	out.tinit();
+	for (sz i = 0; i < snippet.len && snippet[i] != '$'; i++)
+	{
+		if (snippet[i] == '\\' && i + 1 < snippet.len) i++;
+		out.append_char(snippet[i]);
+	}
+	return out.str_view();
 }
 
 struct VersionedTextDocumentIdentifier

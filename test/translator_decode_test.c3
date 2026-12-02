@@ -42,6 +42,19 @@ fn void initialize_reads_multiline_token_support()
 	test::eq(decode(`{"id":1,"method":"initialize","params":{}}`).params.initialize.capabilities.text_document.semantic_tokens.multiline_token_support, false);
 }
 
+fn void initialize_reads_completion_item_support()
+{
+	CompletionItemClientCapabilities client = decode(`{"id":1,"method":"initialize","params":{"capabilities":{"textDocument":{"completion":{"completionItem":{"snippetSupport":true,"labelDetailsSupport":true,"resolveSupport":{"properties":["documentation","detail"]}}}}}}}`).params.initialize.capabilities.text_document.completion.completion_item;
+	test::eq(client.snippet_support, true);
+	test::eq(client.label_details_support, true);
+	test::eq(client.resolve_support.properties.len, 2);
+	test::eq(client.resolve_support.properties[1], "detail");
+	client = decode(`{"id":1,"method":"initialize","params":{}}`).params.initialize.capabilities.text_document.completion.completion_item;
+	test::eq(client.snippet_support, false);
+	test::eq(client.label_details_support, false);
+	test::eq(client.resolve_support.properties.len, 0);
+}
+
 fn void string_id_is_kept()
 {
 	LspMessage msg = decode(`{"jsonrpc":"2.0","id":"a1","method":"shutdown"}`);
