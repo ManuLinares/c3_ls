@@ -276,7 +276,9 @@ fn void add_symbol_completion(
 {
 	if (!node) return;
 
-	CompletionItemKind item_kind = analysis::to_completion_kind(node);
+	// An alias of a function or variable completes like what it names.
+	Node* named = query::aliased_declaration(ctx.ws.ctx, node);
+	CompletionItemKind item_kind = analysis::to_completion_kind(named);
 	String insert_text = symbol_name;
 
 	bool replaces_typed_at = qualifier.len > 0 && prefix.starts_with("@");
@@ -290,15 +292,15 @@ fn void add_symbol_completion(
 	}
 
 	InsertTextFormat format = PLAIN_TEXT;
-	String node_type = value_type(node, symbol_name);
+	String node_type = value_type(named, symbol_name);
 
-	switch (node.kind)
+	switch (named.kind)
 	{
 		case FN_DECL:
-			FnDecl* fd = node.as(FnDecl);
+			FnDecl* fd = named.as(FnDecl);
 			insert_text = call_insert_text(ctx, insert_text, fd.params, @ok(fd.associated_type.get()), {}, node_type == "void", &format);
 		case MACRO_DECL:
-			MacroDecl* md = node.as(MacroDecl);
+			MacroDecl* md = named.as(MacroDecl);
 			insert_text = call_insert_text(ctx, insert_text, md.params, @ok(md.associated_type.get()), md.body_params, !@ok(md.ret_type.get()) || node_type == "void", &format);
 		default:
 			break;
@@ -1094,7 +1096,7 @@ fn void add_global_match(Context* ctx, List{GlobalMatch}* matches, String name, 
 		.node = node,
 		.mod = mod,
 		.qualifier_mod = qualifier_mod,
-		.rank = rank_prefix(ctx, name, ctx.expected_type.len ? value_type(node, name) : ""),
+		.rank = rank_prefix(ctx, name, ctx.expected_type.len ? value_type(query::aliased_declaration(ctx.ws.ctx, node), name) : ""),
 		.hidden = !query::is_module_visible_at(ctx.ws.ctx, ctx.sf, ctx.loc, mod),
 	});
 }

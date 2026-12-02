@@ -1238,6 +1238,20 @@ fn String type_of_symbol(AnalyzerContext* context, SourceFile* sf, Node* sym, Lo
 	return "";
 }
 
+<*
+ The declaration an alias of a function or variable names; `node` itself for anything else, or when it can't be resolved.
+*>
+fn Node* aliased_declaration(AnalyzerContext* context, Node* node)
+{
+	if (node.kind != ALIAS_DECL || node.as(AliasDecl).alias_kind != IDENT_ALIAS) return node;
+	Node*? alias_target = node.as(AliasDecl).target.get();
+	SourceFile*? alias_sf = source_file::file_of(context, node);
+	if (catch alias_target, alias_sf) return node;
+	Ident* ident = alias_target.kind == IDENT_EXPR ? alias_target.as(IdentExpr).ident : null;
+	if (try target = resolve_name(context, alias_sf, alias_target, null, ident ? ident.range.start : alias_target.range.start) && target != node) return target;
+	return node;
+}
+
 fn Node*? find_symbol_in_context(AnalyzerContext* context, SourceFile* sf, String symbol_name, Location loc = { -1, -1 })
 {
 	if (!context || symbol_name.len == 0) return NOT_FOUND~;
