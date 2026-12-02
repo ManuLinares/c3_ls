@@ -227,6 +227,43 @@ fn String call_insert_text(Context* ctx, String name, NodeArray params, bool is_
 	return out.str_view();
 }
 
+<*
+ The type a use of the symbol has, matched against the expected type.
+*>
+fn String value_type(Node* node, String symbol_name) @local
+{
+	switch (node.kind)
+	{
+		case FN_DECL:
+			FnDecl* fd = node.as(FnDecl);
+			return cursor::raw_type_identifier(fd.ret_type) ?? cursor::spelling(fd.ret_type, tmem);
+		case MACRO_DECL:
+			if (try rt = node.as(MacroDecl).ret_type.get()) return cursor::raw_type_identifier(rt) ?? cursor::spelling(rt, tmem);
+			return "";
+		case INTERFACE_DECL:
+		case STRUCT_DECL:
+		case ENUM_DECL:
+			return symbol_name;
+		case FAULT_DECL:
+			return "fault";
+		case VAR_DECL:
+			return cursor::raw_type_identifier(node.as(VarDecl).type.get()) ?? "";
+		default:
+			return "";
+	}
+}
+
+<*
+ Leading part of a symbol's `sortText`.
+*>
+fn String rank_prefix(Context* ctx, String symbol_name, String node_type) @local
+{
+	if (ctx.expected_type.len > 0 && node_type.len > 0 && node_type == ctx.expected_type) return "0001";
+	if (ctx.prefix.len > 0 && symbol_name.starts_with(ctx.prefix)) return "0002";
+	if (ctx.prefix.len > 0) return "0008";
+	return "0010";
+}
+
 fn void add_symbol_completion(
 	Context* ctx,
 	List{CompletionItem}* items,
@@ -241,7 +278,6 @@ fn void add_symbol_completion(
 
 	CompletionItemKind item_kind = analysis::to_completion_kind(node);
 	String insert_text = symbol_name;
-	String node_type = "";
 
 	bool replaces_typed_at = qualifier.len > 0 && prefix.starts_with("@");
 	if (qualifier.len > 0)
@@ -254,44 +290,16 @@ fn void add_symbol_completion(
 	}
 
 	InsertTextFormat format = PLAIN_TEXT;
+	String node_type = value_type(node, symbol_name);
 
 	switch (node.kind)
 	{
 		case FN_DECL:
-			{
-				FnDecl* fd = node.as(FnDecl);
-				String rt = cursor::raw_type_identifier(fd.ret_type) ?? cursor::spelling(fd.ret_type, tmem);
-				node_type = rt;
-				insert_text = call_insert_text(ctx, insert_text, fd.params, @ok(fd.associated_type.get()), {}, rt == "void", &format);
-			}
+			FnDecl* fd = node.as(FnDecl);
+			insert_text = call_insert_text(ctx, insert_text, fd.params, @ok(fd.associated_type.get()), {}, node_type == "void", &format);
 		case MACRO_DECL:
-			{
-				MacroDecl* md = node.as(MacroDecl);
-				bool is_void = false;
-				if (try rt = md.ret_type.get())
-				{
-					String rt_str = cursor::raw_type_identifier(rt) ?? cursor::spelling(rt, tmem);
-					node_type = rt_str;
-					if (rt_str == "void") is_void = true;
-				}
-				else
-				{
-					is_void = true;
-				}
-
-				insert_text = call_insert_text(ctx, insert_text, md.params, @ok(md.associated_type.get()), md.body_params, is_void, &format);
-			}
-		case INTERFACE_DECL:
-		case STRUCT_DECL:
-		case ENUM_DECL:
-			node_type = symbol_name;
-		case FAULT_DECL:
-			node_type = "fault";
-		case VAR_DECL:
-			{
-				VarDecl* decl = node.as(VarDecl);
-				node_type = cursor::raw_type_identifier(decl.type.get()) ?? "";
-			}
+			MacroDecl* md = node.as(MacroDecl);
+			insert_text = call_insert_text(ctx, insert_text, md.params, @ok(md.associated_type.get()), md.body_params, !@ok(md.ret_type.get()) || node_type == "void", &format);
 		default:
 			break;
 	}
@@ -308,20 +316,6 @@ fn void add_symbol_completion(
 		// The client leaves the typed `@` in place, so the module path can only go before it by replacing it.
 		text_edit = replace_typed(ctx, insert_text);
 		filter_text = symbol_name;
-	}
-
-	String sort_prefix = "0010";
-	if (ctx.expected_type.len > 0 && node_type.len > 0 && node_type == ctx.expected_type)
-	{
-		sort_prefix = "0001";
-	}
-	else if (ctx.prefix.len > 0 && symbol_name.starts_with(ctx.prefix))
-	{
-		sort_prefix = "0002";
-	}
-	else if (ctx.prefix.len > 0)
-	{
-		sort_prefix = "0008";
 	}
 
 	String data_str = "";
@@ -342,7 +336,7 @@ fn void add_symbol_completion(
 		.insertText = insert_text,
 		.insertTextFormat = format,
 		.filterText = filter_text,
-		.sortText = string::tformat("%s%s_%s", sort_prefix, query::is_module_visible_at(ctx.ws.ctx, ctx.sf, ctx.loc, base_identifier) ? "" : "z", symbol_name),
+		.sortText = string::tformat("%s%s_%s", rank_prefix(ctx, symbol_name, node_type), query::is_module_visible_at(ctx.ws.ctx, ctx.sf, ctx.loc, base_identifier) ? "" : "z", symbol_name),
 		.data = data_str,
 		.textEdit = text_edit
 	}
@@ -1089,6 +1083,42 @@ fn bool provide_submodules(Context* ctx, List{CompletionItem}* items, String bas
 	return matched;
 }
 
+struct GlobalMatch @local
+{
+	String name;
+	Node* node;
+	String mod;
+	String qualifier_mod;
+	String rank;
+	bool hidden;
+}
+
+<*
+ @param qualifier_mod : "Module the inserted name is qualified with; empty for none"
+*>
+fn void add_global_match(Context* ctx, List{GlobalMatch}* matches, String name, Node* node, String mod, String qualifier_mod = "") @local
+{
+	matches.push({
+		.name = name,
+		.node = node,
+		.mod = mod,
+		.qualifier_mod = qualifier_mod,
+		.rank = rank_prefix(ctx, name, ctx.expected_type.len ? value_type(node, name) : ""),
+		.hidden = !query::is_module_visible_at(ctx.ws.ctx, ctx.sf, ctx.loc, mod),
+	});
+}
+
+<*
+ Same order as `ranked_before` on the items the matches become.
+*>
+fn int ranked_match_before(GlobalMatch* a, GlobalMatch* b) @local
+{
+	int order = a.rank.compare_to(b.rank);
+	if (order) return order;
+	if (a.hidden != b.hidden) return a.hidden ? 1 : -1;
+	return a.name.compare_to(b.name);
+}
+
 fn void provide_global(Context* ctx, List{CompletionItem}* items)
 {
 	if (ctx.access != NONE || !ctx.ws || !ctx.ws.ctx) return;
@@ -1100,6 +1130,8 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 	{
 		seen_symbols.add(item.label);
 	}
+	List{GlobalMatch} matches;
+	matches.tinit();
 
 	if (ctx.ws.ctx.registry)
 	{
@@ -1117,7 +1149,7 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 					{
 						if (seen_symbols.add(fname))
 						{
-							add_symbol_completion(ctx, items, fname, fn_info.node, fn_info.mod, ctx.prefix, module_qualifier(ctx, fn_info.node, fn_info.mod));
+							add_global_match(ctx, &matches, fname, fn_info.node, fn_info.mod, fn_info.mod);
 						}
 					}
 				}
@@ -1133,7 +1165,7 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 				{
 					if (seen_symbols.add(tname))
 					{
-						add_symbol_completion(ctx, items, tname, ty_info.node, ty_info.mod, ctx.prefix);
+						add_global_match(ctx, &matches, tname, ty_info.node, ty_info.mod);
 					}
 				}
 			}
@@ -1151,7 +1183,7 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 					{
 						if (seen_symbols.add(mname))
 						{
-							add_symbol_completion(ctx, items, mname, mac_info.node, mac_info.mod, ctx.prefix, module_qualifier(ctx, mac_info.node, mac_info.mod));
+							add_global_match(ctx, &matches, mname, mac_info.node, mac_info.mod, mac_info.mod);
 						}
 					}
 				}
@@ -1185,7 +1217,7 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 							{
 								if (seen_symbols.add(fname))
 								{
-									add_symbol_completion(ctx, items, fname, fault_node, mod_ident, ctx.prefix, module_qualifier(ctx, fault_node, stmt_mod));
+									add_global_match(ctx, &matches, fname, fault_node, mod_ident, stmt_mod);
 								}
 							}
 						}
@@ -1199,7 +1231,7 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 						{
 							if (seen_symbols.add(fname))
 							{
-								add_symbol_completion(ctx, items, fname, stmt, mod_ident, ctx.prefix, module_qualifier(ctx, stmt, stmt_mod));
+								add_global_match(ctx, &matches, fname, stmt, mod_ident, stmt_mod);
 							}
 						}
 						continue;
@@ -1212,13 +1244,22 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
 						if (seen_symbols.add(sname))
 						{
 							bool needs_path = stmt.kind == FN_DECL || stmt.kind == MACRO_DECL || stmt.kind == VAR_DECL;
-							add_symbol_completion(ctx, items, sname, stmt, mod_ident, ctx.prefix, needs_path ? module_qualifier(ctx, stmt, stmt_mod) : "");
+							add_global_match(ctx, &matches, sname, stmt, mod_ident, needs_path ? stmt_mod : "");
 						}
 					}
 				}
 			}
 		}
 	};
+
+	// Only the best `MAX_ITEMS` can survive the cap in `resolve`; built in rank order, they match what sorting all would give.
+	GlobalMatch[] best = matches.array_view();
+	if (best.len > MAX_ITEMS)
+	{
+		quicksort(best, &ranked_match_before);
+		best = best[:MAX_ITEMS];
+	}
+	foreach (&m : best) add_symbol_completion(ctx, items, m.name, m.node, m.mod, ctx.prefix, module_qualifier(ctx, m.node, m.qualifier_mod));
 }
 
 fn void provide_global_types_only(Context* ctx, List{CompletionItem}* items)
