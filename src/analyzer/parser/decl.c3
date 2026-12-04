@@ -28,15 +28,7 @@ fn Node* parse_module_decl(ContextScope scope)
 	}
 	node.path.set(path);
 
-	if (ctx.is(LESS))
-	{
-		node.generics.set(parse_generic_decl(scope));
-	}
-
-	if (ctx.is(AT_IDENT) || ctx.is(AT_TYPE_IDENT))
-	{
-		node.attributes = parse_attributes(scope, node);
-	}
+	parse_decl_tail(scope, node);
 
 	(void)expect(ctx, node, EOS);
 
@@ -236,13 +228,7 @@ fn Node* parse_alias_decl(ContextScope scope)
 			break;
 	}
 
-	if (ctx.is(LESS))
-	{
-		node.generics.set(parse_generic_decl(scope));
-	}
-	List{Node*} attributes;
-	attributes.init(tmem, 4);
-	parse_attributes_into(scope, (Node*)node, &attributes, { .allow_type_ident });
+	parse_decl_tail(scope, node);
 
 	if (!consume(ctx, EQ))
 	{
@@ -270,8 +256,7 @@ fn Node* parse_alias_decl(ContextScope scope)
 		node.target.set(parse_expr(scope));
 	}
 
-	parse_attributes_into(scope, (Node*)node, &attributes, { .allow_type_ident });
-	node.attributes = alloc::clone_slice(ctx.allocator, attributes.array_view());
+	node.attributes = array::concat(ctx.allocator, node.attributes, parse_attributes(scope, node));
 
 	(void)expect(ctx, node, EOS);
 
@@ -279,7 +264,7 @@ fn Node* parse_alias_decl(ContextScope scope)
 }
 
 <*
- typedef_decl ::= 'typedef' TYPE_IDENT interface_list? attributes? '=' 'inline'? type_expr attributes? ';'
+ typedef_decl ::= 'typedef' TYPE_IDENT interface_list? generic_decl? attributes? '=' 'inline'? type_expr attributes? ';'
  @require scope.ctx.current.kind == TYPEDEF
 *>
 fn Node* parse_typedef_decl(ContextScope scope)
@@ -314,18 +299,11 @@ fn Node* parse_typedef_decl(ContextScope scope)
 		advance(ctx);
 	}
 
-	if (ctx.is(LESS))
-	{
-		node.generics.set(parse_generic_decl(scope));
-	}
 	if (ctx.is(LPAREN))
 	{
 		node.interfaces = parse_interface_type_list(scope);
 	}
-
-	List{Node*} attributes;
-	attributes.init(tmem, 4);
-	parse_attributes_into(scope, (Node*)node, &attributes);
+	parse_decl_tail(scope, node);
 
 	if (!consume(ctx, EQ))
 	{
@@ -353,10 +331,9 @@ fn Node* parse_typedef_decl(ContextScope scope)
 			if (!base_type) node.flags.has_error = true;
 		}
 
-		parse_attributes_into(scope, (Node*)node, &attributes);
+		node.attributes = array::concat(ctx.allocator, node.attributes, parse_attributes(scope, node));
 	}
 
-	node.attributes = alloc::clone_slice(ctx.allocator, attributes.array_view());
 	expect(ctx, node, EOS);
 	return node;
 }
@@ -424,15 +401,7 @@ fn Node* parse_macro_decl(ContextScope scope)
 		}
 	}
 
-	if (ctx.is(LESS))
-	{
-		node.generics.set(parse_generic_decl(scope));
-	}
-
-	if (ctx.is(AT_IDENT) || ctx.is(AT_TYPE_IDENT))
-	{
-		node.attributes = parse_attributes(scope, node);
-	}
+	parse_decl_tail(scope, node);
 
 	if (ctx.is(LBRACE))
 	{
@@ -668,10 +637,14 @@ fn Node* parse_var_decl(ContextScope scope, Node* type = null)
 
 		Range var_start = (head_node == null) ? start : t.range;
 		VarDecl* var_node    = ctx.ast.alloc_node(VarDecl, var_start);
-
-		if (ctx.is(AT_IDENT) || ctx.is(AT_TYPE_IDENT))
+		var_node.name.set(name);
+		if (flags.is_local)
 		{
-			var_node.attributes = parse_attributes(scope, (Node*)var_node, { .allow_type_ident });
+			var_node.attributes = parse_attributes(scope, var_node);
+		}
+		else
+		{
+			parse_decl_tail(scope, var_node);
 		}
 
 		if (consume(ctx, EQ))
@@ -693,7 +666,6 @@ fn Node* parse_var_decl(ContextScope scope, Node* type = null)
 			var_node.flags.has_error = true;
 		}
 
-		var_node.name.set(name);
 		var_node.type.set(type_node);
 		var_node.next = null;
 
@@ -913,7 +885,7 @@ fn NodeArray parse_attributes(ContextScope scope, Node* parent_node, AttributePa
 		}
 	}
 
-	if (parent_node) parent_node.flags.has_attributes = nodes.len() > 0;
+	if (parent_node && nodes.len() > 0) parent_node.flags.has_attributes = true;
 
 	return alloc::clone_slice(ctx.allocator, nodes.array_view());
 }
@@ -941,10 +913,7 @@ fn Node* parse_expand_decl(ContextScope scope)
 
 	expect(ctx, (Node*)node, RPAREN);
 
-	if (ctx.is(AT_IDENT) || ctx.is(AT_TYPE_IDENT))
-	{
-		node.attributes = parse_attributes(scope, (Node*)node);
-	}
+	parse_decl_tail(scope, node);
 
 	expect(ctx, (Node*)node, EOS);
 
@@ -990,14 +959,7 @@ fn Node* parse_struct_union_decl(ContextScope scope, bool is_sub = false) => @po
 	{
 		node.interfaces = parse_interface_type_list(scope);
 	}
-	if (ctx.is(LESS))
-	{
-		node.generics.set(parse_generic_decl(scope));
-	}
-	if (ctx.is(AT_IDENT) || ctx.is(AT_TYPE_IDENT))
-	{
-		node.attributes = parse_attributes(scope, node, { .allow_type_ident });
-	}
+	parse_decl_tail(scope, node);
 
 	if (!consume(ctx, LBRACE))
 	{
@@ -1130,8 +1092,8 @@ fn Node* parse_bitstruct_decl(ContextScope scope, bool is_nested = false) => @po
 			.no_generics
 		}
 		), null));
-		node.attributes = parse_attributes(scope, node);
 	}
+	parse_decl_tail(scope, node);
 
 	if (!consume(ctx, LBRACE))
 	{
@@ -1215,7 +1177,7 @@ fn Node* parse_fault(ContextScope scope)
 	fault_node.name.set(ctx.ident(ctx.current));
 	fault_node.contract.set(contract);
 	advance(ctx);
-	fault_node.attributes = parse_attributes(scope, (Node*)fault_node);
+	parse_decl_tail(scope, fault_node);
 	fault_node.range.end = ctx.peek(-1).range.end;
 	return (Node*)fault_node;
 }
@@ -1312,7 +1274,7 @@ fn Node* parse_faultdef_decl(ContextScope scope) => @pool()
 }
 
 <*
- interface_decl ::= 'interface' TYPE_IDENT ':' (TYPE_IDENT (',' TYPE_IDENT) interface_body
+ interface_decl ::= 'interface' TYPE_IDENT (':' TYPE_IDENT (',' TYPE_IDENT)*)? generic_decl? attributes? interface_body
  @require scope.ctx.current.kind == INTERFACE
 *>
 fn Node* parse_interface_decl(ContextScope scope) => @pool()
@@ -1351,7 +1313,7 @@ fn Node* parse_interface_decl(ContextScope scope) => @pool()
 	}
 
 	node.interfaces = alloc::clone_slice(ctx.allocator, list.array_view());
-	node.attributes = parse_attributes(scope, node);
+	parse_decl_tail(scope, node);
 
 	if (!consume(ctx, LBRACE))
 	{
@@ -1431,10 +1393,7 @@ fn Node* parse_attrdef_decl(ContextScope scope) => @pool()
 		node.params = parse_parameter_list(scope);
 	}
 
-	if (ctx.is(AT_IDENT) || ctx.is(AT_TYPE_IDENT))
-	{
-		node.attributes = parse_attributes(scope, node);
-	}
+	parse_decl_tail(scope, node);
 
 	if (consume(ctx, EQ))
 	{
@@ -1535,10 +1494,7 @@ fn Node* parse_enum_constdef_decl(ContextScope scope) => @pool()
 		}
 	}
 
-	if (ctx.is(AT_IDENT) || ctx.is(AT_TYPE_IDENT))
-	{
-		node.attributes = parse_attributes(scope, node, { .allow_type_ident });
-	}
+	parse_decl_tail(scope, node);
 
 	if (!consume(ctx, LBRACE))
 	{
@@ -1603,6 +1559,40 @@ fn Node* parse_enum_constdef_decl(ContextScope scope) => @pool()
 	node.variants = alloc::clone_slice(ctx.allocator, variants.array_view());
 
 	return (Node*)node;
+}
+
+<*
+ decl_tail ::= generic_decl? attributes?
+ Read after the name and signature of every global declaration.
+*>
+fn void parse_decl_tail(ContextScope scope, DeclHeader* decl)
+{
+	ParseContext* ctx = scope.ctx;
+	if (ctx.is(LESS))
+	{
+		decl.generics.set(parse_generic_decl(scope));
+		if (!can_be_generic(decl))
+		{
+			diagnostics::error(ctx.context, decl.name.get().range ?? decl.range, "This declaration cannot be generic.");
+		}
+	}
+	decl.attributes = parse_attributes(scope, decl);
+}
+
+<*
+ Methods, faults, module aliases and `$expand` take no generic parameters, as in c3c's `decl_inherits_module_generic`.
+*>
+fn bool can_be_generic(DeclHeader* decl) @local
+{
+	switch (decl.kind)
+	{
+		case FN_DECL: return !@ok(decl.as(FnDecl).associated_type.get());
+		case MACRO_DECL: return !@ok(decl.as(MacroDecl).associated_type.get());
+		case ALIAS_DECL: return decl.as(AliasDecl).alias_kind != MODULE_ALIAS;
+		case FAULT_DECL:
+		case CT_EXPAND_DECL: return false;
+		default: return true;
+	}
 }
 
 <*

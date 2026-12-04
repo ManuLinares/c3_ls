@@ -1,5 +1,5 @@
 module parser_message_tests;
-import diag_capture;
+import diag_capture, analyzer::core;
 
 macro String first_error(String src) => diag_capture::errors_for(src)[0].message;
 
@@ -79,4 +79,61 @@ fn void unexpected_multibyte_character_reported_once() @test
 		test::eq(d.message, "Unexpected character: §");
 	}
 	test::eq(count, 1);
+}
+
+fn void generic_typedef_and_interface_parse_cleanly() @test
+{
+	String src = `module t;
+interface Named
+{
+	fn String name();
+}
+struct Boo <Type> { Type x; }
+typedef Foo (Named) <Type> = Boo{Type};
+typedef Bar (Named) <Type> = int;
+fn String Foo.name(&self) @dynamic => "foo";
+fn String Bar.name(&self) @dynamic => "bar";
+interface Getter <Type>
+{
+	fn Type get();
+}
+struct Box (Getter{int}) { int v; }
+fn int Box.get(&self) @dynamic => self.v;
+fn void main() { Foo{int} a; Bar{int} b; a.name(); b.name(); Box x = { 7 }; Getter{int} g = &x; g.get(); }
+`;
+	test::eq(diag_capture::errors_for(src).len, 0);
+}
+
+fn void generic_params_accepted_where_c3c_allows() @test
+{
+	String[] sources = {
+		"module t;\nenum Color : int <Type> { RED }\nfn void main() { Color{int} c = Color{int}.RED; }\n",
+		"module t;\nbitstruct Bits : uint <Type> { bool a : 0; }\nfn void main() { Bits{int} b; }\n",
+		"module t;\nconstdef Cs : int <Type> { A = 1 }\nfn void main() { Cs{int} c = Cs{int}.A; }\n",
+		"module t;\nType g <Type>;\nfn void main() { g{int} = 1; }\n",
+		"module t;\nconst Type C <Type> = 1;\nfn void main() { int x = C{int}; }\n",
+		"module t;\nattrdef @Foo <Type> = @inline;\nfn void main() {}\n",
+	};
+	foreach (src : sources)
+	{
+		Diag[] errs = diag_capture::errors_for(src);
+		assert(errs.len == 0, "%s: %s", src, errs.len ? errs[0].message : "");
+	}
+}
+
+fn void generic_params_rejected_on_methods_and_faults() @test
+{
+	String[] sources = {
+		"module t;\nstruct Foo { int a; }\nfn void Foo.bar(&self) <Type> {}\n",
+		"module t;\nstruct Foo { int a; }\nmacro void Foo.bar(&self) <Type> {}\n",
+		"module t;\nfaultdef X <Type>;\n",
+	};
+	Location[] names = { { 2, 12 }, { 2, 15 }, { 1, 9 } };
+	foreach (i, src : sources)
+	{
+		Diag[] errs = diag_capture::errors_for(src);
+		assert(errs.len == 1, "%s: %d errors", src, errs.len);
+		test::eq(errs[0].message, "This declaration cannot be generic.");
+		test::eq(errs[0].range.start, names[i]);
+	}
 }

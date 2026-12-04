@@ -6,20 +6,8 @@ import analyzer, std::collections::list, std::io;
 *>
 fn Ident*? decl_name(Node* node)
 {
-	switch (node.kind)
-	{
-		case VAR_DECL: return node.as(VarDecl).name.get();
-		case FN_DECL: return node.as(FnDecl).name.get();
-		case MACRO_DECL: return node.as(MacroDecl).name.get();
-		case STRUCT_DECL: return node.as(StructDecl).name.get();
-		case ENUM_DECL: return node.as(EnumDecl).name.get();
-		case TYPEDEF_DECL: return node.as(TypedefDecl).name.get();
-		case ALIAS_DECL: return node.as(AliasDecl).name.get();
-		case FAULT_DECL: return node.as(FaultDecl).name.get();
-		case INTERFACE_DECL: return node.as(InterfaceDecl).name.get();
-		case ATTRDEF_DECL: return node.as(AttrdefDecl).name.get();
-		default: return NOT_FOUND~;
-	}
+	if (!node.kind.has_decl_header()) return NOT_FOUND~;
+	return node.header().name.get();
 }
 
 <*
@@ -210,22 +198,10 @@ fn String spelling(Node* node, Allocator allocator = tmem)
 fn NodeArray attributes(Node* node)
 {
 	if (!node) return {};
+	if (node.kind.has_decl_header()) return node.header().attributes;
 	switch (node.kind)
 	{
-		case STRUCT_DECL: return node.as(StructDecl).attributes;
-		case INTERFACE_DECL: return node.as(InterfaceDecl).attributes;
-		case FN_DECL: return node.as(FnDecl).attributes;
-		case IMPORT_DECL: return node.as(ImportDecl).attributes;
 		case PATH_EXPR: return node.as(PathExpr).attributes;
-		case MACRO_DECL: return node.as(MacroDecl).attributes;
-		case VAR_DECL: return node.as(VarDecl).attributes;
-		case ENUM_DECL: return node.as(EnumDecl).attributes;
-		case FAULT_DECL: return node.as(FaultDecl).attributes;
-		case ALIAS_DECL: return node.as(AliasDecl).attributes;
-		case TYPEDEF_DECL: return node.as(TypedefDecl).attributes;
-		case ATTRDEF_DECL: return node.as(AttrdefDecl).attributes;
-		case MODULE_DECL: return node.as(ModuleDecl).attributes;
-		case CT_EXPAND_DECL: return node.as(CtExpandDecl).attributes;
 		case SWITCH_STMT: return node.as(SwitchStmt).attributes;
 		case CALL_EXPR: return node.as(CallExpr).attributes;
 		case LAMBDA_EXPR: return node.as(LambdaExpr).attributes;

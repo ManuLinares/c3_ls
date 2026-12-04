@@ -5,8 +5,6 @@ enum NodeKind : char
 	ERROR,
 
 	ATTRDEF_DECL,
-	ATTRIBUTE_DECL,
-	CONTRACT_DECL,
 	STRUCT_DECL,
 	ENUM_DECL,
 	VAR_DECL,
@@ -17,10 +15,12 @@ enum NodeKind : char
 	FN_DECL,
 	MACRO_DECL,
 	FAULT_DECL,
-	FAULTDEF_DECL,
-	GENERIC_DECL,
 	INTERFACE_DECL,
 	CT_EXPAND_DECL,
+	ATTRIBUTE_DECL,
+	CONTRACT_DECL,
+	FAULTDEF_DECL,
+	GENERIC_DECL,
 	CT_ASSERT_DECL,
 	CT_INCLUDE_DECL,
 	BODY_PARAM_DECL,
@@ -99,6 +99,12 @@ enum NodeKind : char
 fn bool NodeKind.is_decl(self) @inline
 {
 	return self.ordinal >= NodeKind.ATTRDEF_DECL.ordinal && self.ordinal <= NodeKind.BODY_PARAM_DECL.ordinal;
+}
+
+<* Whether nodes of this kind start with a `DeclHeader`. *>
+fn bool NodeKind.has_decl_header(self) @inline
+{
+	return self.ordinal >= NodeKind.ATTRDEF_DECL.ordinal && self.ordinal <= NodeKind.CT_EXPAND_DECL.ordinal;
 }
 
 fn bool NodeKind.is_stmt(self) @inline

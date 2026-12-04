@@ -41,7 +41,6 @@ bitstruct ParamParseFlags : uint
 bitstruct AttributeParseFlags : uint
 {
 	bool use_comma;
-	bool allow_type_ident;
 }
 
 <*

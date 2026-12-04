@@ -61,6 +61,11 @@ struct Node
 *>
 macro Node.as(&self, $Type) => ($Type*)self;
 
+<*
+ @require self.kind.has_decl_header() : "Node has no DeclHeader"
+*>
+macro DeclHeader* Node.header(&self) => (DeclHeader*)self;
+
 struct Ast
 {
 	Allocator allocator;

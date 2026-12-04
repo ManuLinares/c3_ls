@@ -2,6 +2,18 @@ module analyzer::core::ast;
 
 import analyzer::lexer, analyzer::core::constants;
 
+<*
+ Start of every declaration that takes attributes; see `NodeKind.has_decl_header`.
+ - `generics`: generic_decl | null
+*>
+struct DeclHeader
+{
+	inline Node node;
+	NullableIdent name;
+	NullableNode generics;
+	NodeArray attributes;
+}
+
 struct ContractParam
 {
 	inline Node node;
@@ -24,23 +36,17 @@ struct ContractDecl
 	bool is_pure;
 }
 
-<*
- - `generics`: generic_decl | null
-*>
 struct ModuleDecl
 {
-	inline Node node;
+	inline DeclHeader header;
 	NullableNode path;
 	NullableNode contract;
-	NodeArray attributes;
-	NullableNode generics;
 }
 
 struct ImportDecl
 {
-	inline Node node;
+	inline DeclHeader header;
 	NodeArray paths;
-	NodeArray attributes;
 }
 
 <*
@@ -51,73 +57,55 @@ struct ImportDecl
   in the same token kind.
 
 Fields:
-- name: The interned alias name text.
 - name_kind: The token kind used by the alias name.
 - alias_kind: Which alias form was parsed.
-- generics: Optional generic declaration parameters, e.g. Ty in `alias Stack<Ty> = List{Ty};`.
 - target: TYPE_EXPR for TYPE_ALIAS, PATH_EXPR for MODULE_ALIAS and IDENT_ALIAS.
-- attributes: Attributes written on the alias declaration before '='.
 *>
 struct AliasDecl
 {
-	inline Node node;
+	inline DeclHeader header;
 	NullableNode contract;
-	NullableIdent name;
 	TokenKind name_kind;
 	AliasDeclKind alias_kind;
-	NullableNode generics;
 	NullableNode target;
-	NodeArray attributes;
 }
 
 <*
  TypedefDecl represents a C3 distinct type declaration.
 
  Fields:
-- name: The interned typedef type name.
 - base_type: The underlying TYPE_EXPR this distinct type is based on.
-- generics: Optional generic declaration parameters, e.g. Type in `typedef Option<Type> = Type*`.
 - interfaces: Optional interface type list after the typedef name.
-- attributes: Attributes written on the typedef declaration or base type.
 - is_inline: True when the declaration uses '= inline type'.
 *>
 struct TypedefDecl
 {
-	inline Node node;
+	inline DeclHeader header;
 	NullableNode contract;
-	NullableIdent name;
 	NullableNode base_type;
-	NullableNode generics;
 	NodeArray interfaces;
-	NodeArray attributes;
 	bool is_inline;
 }
 
 struct FnDecl
 {
-	inline Node node;
-	NullableIdent name;
+	inline DeclHeader header;
 	NullableNode associated_type;
 	Node* ret_type;
 	NullableNode body;
-	NullableNode generics;
 	NullableNode contract;
 	NodeArray params;
-	NodeArray attributes;
 }
 
 struct MacroDecl
 {
-	inline Node node;
-	NullableIdent name;
+	inline DeclHeader header;
 	NullableNode associated_type;
 	NullableNode ret_type;
 	NullableNode body;
 	NullableNode contract;
 	NullableNode body_params;
 	NodeArray params;
-	NodeArray attributes;
-	NullableNode generics;
 }
 
 <*
@@ -129,30 +117,26 @@ struct MacroDecl
 *>
 struct VarDecl
 {
-	inline Node node;
+	inline DeclHeader header;
 	VarDeclKind var_kind;
 	VarDeclFlags var_flags;
-	NullableIdent name;
 	NullableNode contract;
 	NullableNode type;
 	NullableNode init_expr;
 	NullableNode bit_end;
-	NodeArray attributes;
 	NullableNode assoc_values;  // enum variant associated values: VARIANT{expr, ...}
 	Node* next;
 }
 
 struct EnumDecl
 {
-	inline Node node;
+	inline DeclHeader header;
 	NullableNode contract;
-	NullableIdent name;
 	NodeArray interfaces;  // optional implemented interfaces: "(" type ("," type)* ")"
 	bool is_constdef;
 	bool is_inline_backing;
 	NullableNode backing_type;
 	NodeArray assoc_params;  // optional enum_param_list inside ":"
-	NodeArray attributes;
 	NodeArray variants;
 }
 
@@ -167,35 +151,28 @@ struct AttributeDecl
 
 struct CtExpandDecl
 {
-	inline Node node;
+	inline DeclHeader header;
 	Node* expr;
-	NodeArray attributes;
 }
 
 <*
  StructDecl is both for structs & unions `is_union`
- - `generics`: generic_decl | null
 *>
 struct StructDecl
 {
-	inline Node node;
+	inline DeclHeader header;
 	NullableNode contract;
 	NodeArray interfaces;
-	NodeArray attributes;
 	NodeArray fields;
-	NullableNode generics;
 	NullableNode type;
-	NullableIdent name;
 	bool is_union;
 	bool is_bitstruct;
 }
 
 struct FaultDecl
 {
-	inline Node node;
+	inline DeclHeader header;
 	NullableNode contract;
-	NodeArray attributes;
-	NullableIdent name;
 }
 
 struct FaultdefDecl
@@ -210,12 +187,10 @@ struct FaultdefDecl
 *>
 struct InterfaceDecl
 {
-	inline Node node;
+	inline DeclHeader header;
 	NullableNode contract;
 	NodeArray interfaces;
-	NodeArray attributes;
 	NodeArray methods;
-	NullableIdent name;
 }
 
 <*
@@ -223,10 +198,8 @@ struct InterfaceDecl
 *>
 struct AttrdefDecl
 {
-	inline Node node;
-	NullableIdent name;
+	inline DeclHeader header;
 	NodeArray params;
-	NodeArray attributes;
 	NodeArray defined_attributes;
 }
 

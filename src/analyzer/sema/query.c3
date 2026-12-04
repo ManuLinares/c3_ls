@@ -2053,19 +2053,8 @@ fn Node*? node_at(SourceFile* sf, Location loc)
 *>
 fn GenericDecl*? generics_of(Node* node)
 {
-	if (!node) return NOT_FOUND~;
-	Node*? g;
-	switch (node.kind)
-	{
-		case MODULE_DECL: g = node.as(ModuleDecl).generics.get();
-		case STRUCT_DECL: g = node.as(StructDecl).generics.get();
-		case TYPEDEF_DECL: g = node.as(TypedefDecl).generics.get();
-		case ALIAS_DECL: g = node.as(AliasDecl).generics.get();
-		case FN_DECL: g = node.as(FnDecl).generics.get();
-		case MACRO_DECL: g = node.as(MacroDecl).generics.get();
-		default: return NOT_FOUND~;
-	}
-	if (try decl = g && decl.kind == GENERIC_DECL) return decl.as(GenericDecl);
+	if (!node || !node.kind.has_decl_header()) return NOT_FOUND~;
+	if (try decl = node.header().generics.get() && decl.kind == GENERIC_DECL) return decl.as(GenericDecl);
 	return NOT_FOUND~;
 }
 

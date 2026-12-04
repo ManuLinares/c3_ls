@@ -68,19 +68,7 @@ fn Node* parse_fn_decl(ContextScope scope)
 		apply_implicit_self_type(ctx, node.params[0], assoc);
 	}
 
-	if (ctx.is(LESS))
-	{
-		node.generics.set(parse_generic_decl(scope));
-	}
-
-	switch (ctx.current.kind)
-	{
-		case AT_IDENT:
-		case AT_TYPE_IDENT:
-			node.attributes = parse_attributes(scope, node, { .allow_type_ident });
-		default:
-			break;
-	}
+	parse_decl_tail(scope, node);
 
 	if (!parse_fn_body(scope, node))
 	{

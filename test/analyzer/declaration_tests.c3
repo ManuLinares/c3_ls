@@ -293,6 +293,34 @@ fn void typedef_declarations_parse()
 	test::eq(option_inner.unresolved.name.text(), "Type");
 }
 
+fn void generic_typedef_with_interfaces_parse()
+{
+	String source_code = `module hello;
+		import std::io;
+		struct Boo <Type> { Type x; }
+		typedef Foo (Printable) <Type> = Boo{Type};
+		typedef Bar (Printable) <Type> = int;
+		fn void main() { Foo{int} a; Bar{int} b; }
+	`;
+
+	AnalyzerContext* context = context::create(tmem);
+	test::eq(context::process(context, source_code, "test"), true);
+	Module* mod = context.modules.get("hello")!!;
+
+	foreach (i, String name : { "Foo", "Bar" })
+	{
+		TypedefDecl* td = mod.nodes[i + 3].as(TypedefDecl);
+		test::eq(td.flags.has_error, false);
+		test::eq(td.name.text(), name);
+		test::eq(td.interfaces.len, 1);
+		test::eq(td.interfaces[0].as(TypeExpr).unresolved.name.text(), "Printable");
+		GenericDecl* generics = td.generics.get()!!.as(GenericDecl);
+		test::eq(generics.params.len, 1);
+		test::eq(generics.params[0].as(TypeExpr).unresolved.name.text(), "Type");
+		test::eq(td.base_type.get()!!.kind, NodeKind.TYPE_EXPR);
+	}
+}
+
 fn void function_pointer_types_are_alias_only()
 {
 	String source_code = `module hello;
@@ -699,6 +727,28 @@ fn void interface_decl()
 
 	test::eq(parser_tests::count_kind(mod, MODULE_DECL), 1);
 	test::eq(parser_tests::count_kind(mod, INTERFACE_DECL), 1);
+}
+
+fn void generic_interface_decl()
+{
+	String source_code = `module hello;
+		interface Getter <Type>
+		{
+			fn Type get();
+		}
+	`;
+
+	AnalyzerContext* context = context::create(tmem);
+	test::eq(context::process(context, source_code, "test"), true);
+	Module* mod = context.modules.get("hello")!!;
+
+	InterfaceDecl* getter = mod.nodes[1].as(InterfaceDecl);
+	test::eq(getter.flags.has_error, false);
+	test::eq(getter.name.text(), "Getter");
+	GenericDecl* generics = getter.generics.get()!!.as(GenericDecl);
+	test::eq(generics.params.len, 1);
+	test::eq(generics.params[0].as(TypeExpr).unresolved.name.text(), "Type");
+	test::eq(getter.methods.len, 1);
 }
 
 fn void attrdef_decl()

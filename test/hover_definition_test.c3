@@ -1233,6 +1233,26 @@ fn void test_definition_of_receiver_generic_param()
 	test::eq(locs[0].range.start.character, 15u);
 }
 
+fn void test_definition_of_generic_param_in_global_and_interface()
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+
+	proj.workspace.process_file("/virtual/gen.c3", "module t;\nType g <Type>;\nconst Type C <Type> = 1;\ninterface Getter <Type>\n{\n\tfn Type get();\n}\nfn void main() { g{int} = C{int}; }\n");
+	Uri doc_uri = uri::from_file_path(mem, "/virtual/gen.c3");
+	defer doc_uri.free();
+
+	uint[4][] cases = { { 1, 0, 1, 8 }, { 2, 6, 2, 14 }, { 5, 4, 3, 18 } };
+	foreach (c : cases)
+	{
+		LspLocation[] locs = definition::goto_definition(&proj, doc_uri, { .line = c[0], .character = c[1] })!!;
+		test::eq(locs.len, 1);
+		test::eq(locs[0].range.start.line, c[2]);
+		test::eq(locs[0].range.start.character, c[3]);
+	}
+}
+
 fn void test_hover_on_import_attributes()
 {
 	LspProject proj;

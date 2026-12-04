@@ -93,20 +93,22 @@ fn bool visit_children(Node* parent, VisitorHooks hooks, void* data)
 fn void? visit_decls(Node* node, Walk* w) @private
 {
 	if (try contract = contract(node)) w.node(contract)!;
+	if (node.kind.has_decl_header())
+	{
+		w.opt(node.header().generics)!;
+		w.all(node.header().attributes)!;
+	}
 	switch (node.kind)
 	{
 		case MODULE_DECL:
 			{
 				ModuleDecl* md = node.as(ModuleDecl);
 				w.opt(md.path)!;
-				w.all(md.attributes)!;
-				w.opt(md.generics)!;
 				break;
 			}
 		case IMPORT_DECL:
 			{
 				ImportDecl* id = node.as(ImportDecl);
-				w.all(id.attributes)!;
 				foreach (path : id.paths)
 				{
 					w.node(path)!;
@@ -123,9 +125,7 @@ fn void? visit_decls(Node* node, Walk* w) @private
 				FnDecl* fndecl = node.as(FnDecl);
 				w.opt(fndecl.associated_type)!;
 				w.node(fndecl.ret_type)!;
-				w.opt(fndecl.generics)!;
 				w.all(fndecl.params)!;
-				w.all(fndecl.attributes)!;
 				w.opt(fndecl.body)!;
 				break;
 			}
@@ -134,20 +134,16 @@ fn void? visit_decls(Node* node, Walk* w) @private
 				MacroDecl* mac = node.as(MacroDecl);
 				w.opt(mac.associated_type)!;
 				w.opt(mac.ret_type)!;
-				w.opt(mac.generics)!;
 				w.all(mac.params)!;
 				w.opt(mac.body_params)!;
-				w.all(mac.attributes)!;
 				w.opt(mac.body)!;
 				break;
 			}
 		case STRUCT_DECL:
 			{
 				StructDecl* structdecl = node.as(StructDecl);
-				w.opt(structdecl.generics)!;
 				w.all(structdecl.interfaces)!;
 				w.all(structdecl.fields)!;
-				w.all(structdecl.attributes)!;
 				w.opt(structdecl.type)!;
 				break;
 			}
@@ -166,7 +162,6 @@ fn void? visit_decls(Node* node, Walk* w) @private
 				w.opt(ed.backing_type)!;
 				w.all(ed.interfaces)!;
 				w.all(ed.variants)!;
-				w.all(ed.attributes)!;
 				w.all(ed.assoc_params)!;
 				break;
 			}
@@ -179,24 +174,19 @@ fn void? visit_decls(Node* node, Walk* w) @private
 				if (owns_type) w.opt(vardecl.type)!;
 				w.opt(vardecl.init_expr)!;
 				w.opt(vardecl.assoc_values)!;
-				w.all(vardecl.attributes)!;
 				break;
 			}
 		case TYPEDEF_DECL:
 			{
 				TypedefDecl* td = node.as(TypedefDecl);
-				w.opt(td.generics)!;
 				w.opt(td.base_type)!;
 				w.all(td.interfaces)!;
-				w.all(td.attributes)!;
 				break;
 			}
 		case ALIAS_DECL:
 			{
 				AliasDecl* ad = node.as(AliasDecl);
-				w.opt(ad.generics)!;
 				w.opt(ad.target)!;
-				w.all(ad.attributes)!;
 				break;
 			}
 		case FAULTDEF_DECL:
@@ -209,7 +199,6 @@ fn void? visit_decls(Node* node, Walk* w) @private
 			{
 				InterfaceDecl* inter = node.as(InterfaceDecl);
 				w.all(inter.interfaces)!;
-				w.all(inter.attributes)!;
 				w.all(inter.methods)!;
 				break;
 			}
@@ -225,17 +214,10 @@ fn void? visit_decls(Node* node, Walk* w) @private
 				w.all(bpd.params)!;
 				break;
 			}
-		case FAULT_DECL:
-			{
-				FaultDecl* fd = node.as(FaultDecl);
-				w.all(fd.attributes)!;
-				break;
-			}
 		case ATTRDEF_DECL:
 			{
 				AttrdefDecl* ad = node.as(AttrdefDecl);
 				w.all(ad.params)!;
-				w.all(ad.attributes)!;
 				w.all(ad.defined_attributes)!;
 				break;
 			}
@@ -251,7 +233,6 @@ fn void? visit_decls(Node* node, Walk* w) @private
 			{
 				CtExpandDecl* ce = node.as(CtExpandDecl);
 				w.node(ce.expr)!;
-				w.all(ce.attributes)!;
 				break;
 			}
 		case CONTRACT_DECL:
