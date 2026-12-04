@@ -333,7 +333,7 @@ fn void test_stdlib_save_shows_project_build_errors() => @pool()
 
 		server::project_manager.init(mem);
 		defer server::project_manager.free();
-		server::project_manager.add_workspace_folder({ .uri = (LspUri)uri::from_file_path(tmem, string::tformat("%s/proj", d)).to_raw_string(tmem) });
+		server::project_manager.add_workspace_folder({ .uri = uri::from_file_path(tmem, string::tformat("%s/proj", d)).to_raw_string(tmem) });
 		LspProject* lib_owner = &server::project_manager.default_project;
 		String lib_uri = uri::from_file_path(tmem, lib_file).to_raw_string(tmem);
 		lib_owner.open_file({ .uri = lib_uri, .language_id = "c3", .version = 1, .text = (String)file::load_temp(lib_file)!! });

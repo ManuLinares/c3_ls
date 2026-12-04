@@ -18,7 +18,7 @@ fn void test_diagnostics_clear_on_valid_change()
 
 	proj.open_file(
 	{
-		.uri = (DocumentUri)doc_uri.to_raw_string(tmem),
+		.uri = doc_uri.to_raw_string(tmem),
 		.language_id = "c3",
 		.version = 1,
 		.text = broken_doc
@@ -38,7 +38,7 @@ fn void test_diagnostics_clear_on_valid_change()
 	proj.change_file(
 	{
 		.document = {
-			.uri = (DocumentUri)doc_uri.to_raw_string(tmem),
+			.uri = doc_uri.to_raw_string(tmem),
 			.version = 2
 		},
 		.content_changes = &changes

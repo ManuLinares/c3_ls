@@ -73,7 +73,7 @@ macro String hover_in_project(String[] features, String path, String source, uin
 	foreach (i, f : features) own[i] = f.copy(mem);
 	proj.config.features = own;
 	Uri u = uri::from_file_path(tmem, path);
-	proj.open_file({ .uri = (DocumentUri)u.to_raw_string(tmem), .language_id = "c3", .version = 1, .text = source });
+	proj.open_file({ .uri = u.to_raw_string(tmem), .language_id = "c3", .version = 1, .text = source });
 	proj.update();
 	return hover::hover(&proj, u, { line, character })!!.tcopy();
 }

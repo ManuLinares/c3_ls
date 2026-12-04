@@ -38,7 +38,7 @@ fn void queued_edits_are_analyzed_once_with_the_latest_text() @test
 	proj.init(mem);
 	defer proj.free();
 	Uri u = uri::from_file_path(tmem, "/virtual/batch.c3");
-	DocumentUri raw = (DocumentUri)u.to_raw_string(tmem);
+	DocumentUri raw = u.to_raw_string(tmem);
 	proj.open_file({ .uri = raw, .language_id = "c3", .version = 1, .text = "module app;\nfn void one() {}\n" });
 	proj.update();
 	proj.change_file({ .document = { .uri = raw, .version = 2 }, .content_changes = (TextDocumentContentChangeEvent[]){ { .text = "module app;\nfn void two() {}\n" } } });

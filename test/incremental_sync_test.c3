@@ -8,7 +8,7 @@ macro String text_after(String initial, TextDocumentContentChangeEvent[] changes
 	proj.init(mem);
 	defer proj.free();
 	Uri u = uri::from_file_path(tmem, "/virtual/sync.c3");
-	DocumentUri raw = (DocumentUri)u.to_raw_string(tmem);
+	DocumentUri raw = u.to_raw_string(tmem);
 	proj.open_file({ .uri = raw, .language_id = "c3", .version = 1, .text = initial });
 	proj.change_file({ .document = { .uri = raw, .version = 2 }, .content_changes = changes });
 	return proj.files.get(u.path)!!.text.tcopy();
@@ -69,7 +69,7 @@ fn void client_version_zero_first_change_not_dropped() @test
 	proj.init(mem);
 	defer proj.free();
 	Uri u = uri::from_file_path(tmem, "/virtual/helix.c3");
-	DocumentUri raw = (DocumentUri)u.to_raw_string(tmem);
+	DocumentUri raw = u.to_raw_string(tmem);
 	proj.open_file({ .uri = raw, .language_id = "c3", .version = 0, .text = "module app;\nfn void f() {}\n" });
 	proj.change_file({ .document = { .uri = raw, .version = 1 }, .content_changes = (TextDocumentContentChangeEvent[]){
 		{ .range = range(1, 14, 1, 14), .text = "\n" },
@@ -84,7 +84,7 @@ fn void insert_line_keeps_later_lines_in_sync() @test
 	proj.init(mem);
 	defer proj.free();
 	Uri u = uri::from_file_path(tmem, "/virtual/desync.c3");
-	DocumentUri raw = (DocumentUri)u.to_raw_string(tmem);
+	DocumentUri raw = u.to_raw_string(tmem);
 	proj.open_file({ .uri = raw, .language_id = "c3", .version = 0, .text = "module app;\nfn void f() {}\nfn void g() {}\n" });
 	// Insert a blank line after line 1
 	proj.change_file({ .document = { .uri = raw, .version = 1 }, .content_changes = (TextDocumentContentChangeEvent[]){

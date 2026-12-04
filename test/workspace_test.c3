@@ -59,7 +59,7 @@ fn void test_project_test_sources()
 	Path cwd = path::tcwd()!!;
 	Uri wf_uri = uri::from_file_path(tmem, (String)cwd);
 	lsp::WorkspaceFolder wf = {
-		.uri = (DocumentUri)wf_uri.to_raw_string(tmem),
+		.uri = wf_uri.to_raw_string(tmem),
 		.name = "c3_ls",
 	};
 
@@ -70,7 +70,7 @@ fn void test_project_test_sources()
 	String test_file_path = string::tformat("%s/test/analyzer/statement_tests.c3", (String)cwd);
 
 	Uri doc_uri = uri::from_file_path(tmem, test_file_path);
-	proj.open_file({ .uri = (DocumentUri)doc_uri.to_raw_string(tmem), .text = "" });
+	proj.open_file({ .uri = doc_uri.to_raw_string(tmem), .text = "" });
 
 	proj.update();
 	assert(proj.workspace.ctx.modules.has_key("parser_tests"));
@@ -175,7 +175,7 @@ fn void test_load_c3i_files_in_source_group()
 
 	// Open only main.c3 (miniaudio.c3i is NOT opened)
 	Uri main_uri = uri::from_file_path(tmem, (String)main_path);
-	proj.open_file({ .uri = (DocumentUri)main_uri.to_raw_string(tmem), .text = "" }, from_disk: false);
+	proj.open_file({ .uri = main_uri.to_raw_string(tmem), .text = "" }, from_disk: false);
 	proj.update();
 
 	// Verify miniaudio.c3i was automatically discovered and parsed
@@ -221,7 +221,7 @@ fn void test_target_sources_lazy_loaded_on_file_open()
 	proj.setup_source_groups();
 
 	Uri main_uri = uri::from_file_path(tmem, (String)main_file);
-	proj.open_file({ .uri = (DocumentUri)main_uri.to_raw_string(tmem), .text = main_src }, from_disk: false);
+	proj.open_file({ .uri = main_uri.to_raw_string(tmem), .text = main_src }, from_disk: false);
 	proj.update();
 
 	assert(proj.workspace.ctx.modules.has_key("common"));
@@ -246,7 +246,7 @@ fn void test_project_manager_frees_registered_projects()
 
 	ProjectManager pm;
 	pm.init(mem);
-	pm.add_workspace_folder({ .uri = (LspUri)uri::from_file_path(tmem, root).to_raw_string(tmem) });
+	pm.add_workspace_folder({ .uri = uri::from_file_path(tmem, root).to_raw_string(tmem) });
 	assert(pm.projects.len() == 1);
 	pm.free();
 }
@@ -261,7 +261,7 @@ fn void test_project_manager_frees_discovered_subprojects()
 
 	ProjectManager pm;
 	pm.init(mem);
-	pm.add_workspace_folder({ .uri = (LspUri)uri::from_file_path(tmem, root).to_raw_string(tmem) });
+	pm.add_workspace_folder({ .uri = uri::from_file_path(tmem, root).to_raw_string(tmem) });
 	assert(pm.projects.len() == 1);
 	pm.free();
 }
@@ -295,7 +295,7 @@ fn void test_project_root_prefix_needs_separator()
 	ProjectManager pm;
 	pm.init(mem);
 	defer pm.free();
-	pm.add_workspace_folder({ .uri = (LspUri)uri::from_file_path(tmem, root.tappend("proj")!!).to_raw_string(tmem) });
+	pm.add_workspace_folder({ .uri = uri::from_file_path(tmem, root.tappend("proj")!!).to_raw_string(tmem) });
 	LspProject* first = pm.get_or_create_project_for_path((String)root.tappend("proj")!!.tappend("src")!!.tappend("a.c3")!!);
 	LspProject* second = pm.get_or_create_project_for_path((String)root.tappend("proj2")!!.tappend("src")!!.tappend("b.c3")!!);
 	assert(first != second, "proj2 file assigned to proj");

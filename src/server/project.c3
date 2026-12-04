@@ -95,7 +95,7 @@ fn void LspProject.free(&self)
 *>
 fn void LspProject.open_path(&self, String path, bool from_disk = true)
 {
-	self.open_file({ .uri = (DocumentUri)uri::from_file_path(tmem, path).to_raw_string(tmem) }, from_disk: from_disk);
+	self.open_file({ .uri = uri::from_file_path(tmem, path).to_raw_string(tmem) }, from_disk: from_disk);
 }
 
 <*
@@ -584,7 +584,7 @@ fn void LspProject.update(&self)
 	{
 		foreach (dead_p : dead_libs)
 		{
-			self.close_file((DocumentUri)dead_p);
+			self.close_file(dead_p);
 		}
 
 		self.requeue_user_files();

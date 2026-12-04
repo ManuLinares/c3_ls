@@ -98,7 +98,7 @@ fn void test_did_open_overrides_stale_workspace_scan()
 	String file_path = "/virtual/workspace_open_test.c3";
 	Uri doc_uri = uri::from_file_path(mem, file_path);
 	defer doc_uri.free();
-	DocumentUri raw_uri = (DocumentUri)doc_uri.to_raw_string(tmem);
+	DocumentUri raw_uri = doc_uri.to_raw_string(tmem);
 
 	// 1. Simulate workspace initialization scanning a file from disk
 	// (Passed positionally so it compiles across both commits)
@@ -235,7 +235,7 @@ fn void test_process_libs_loads_target_dependencies()
 			"other": { "type": "executable", "dependency-search-paths-override": [ "override_lib" ], "dependencies": [ "other" ] },
 		},
 	}`)!!;
-	config::load(&proj, { .uri = (LspUri)uri::from_file_path(tmem, test_root).to_raw_string(tmem) }, mem);
+	config::load(&proj, { .uri = uri::from_file_path(tmem, test_root).to_raw_string(tmem) }, mem);
 
 	proj.process_libs();
 	proj.update();
@@ -318,7 +318,7 @@ fn void test_change_file_path_survives_tmem_reset() @test
 	String file_path = "/virtual/change_path_test.c3";
 	Uri doc_uri = uri::from_file_path(mem, file_path);
 	defer doc_uri.free();
-	DocumentUri raw_uri = (DocumentUri)doc_uri.to_raw_string(mem);
+	DocumentUri raw_uri = doc_uri.to_raw_string(mem);
 	defer raw_uri.free(mem);
 
 	proj.open_file({ .uri = raw_uri, .text = "module app;\nfn void original_fn() {}\n" }, true);
@@ -417,11 +417,11 @@ fn void test_did_close_retains_on_disk_file_and_module() @test
 
 	Uri dep_uri = uri::from_file_path(mem, (String)dep_path);
 	defer dep_uri.free();
-	DocumentUri raw_dep_uri = (DocumentUri)dep_uri.to_raw_string(tmem);
+	DocumentUri raw_dep_uri = dep_uri.to_raw_string(tmem);
 
 	Uri main_uri = uri::from_file_path(mem, (String)main_path);
 	defer main_uri.free();
-	DocumentUri raw_main_uri = (DocumentUri)main_uri.to_raw_string(tmem);
+	DocumentUri raw_main_uri = main_uri.to_raw_string(tmem);
 
 	// 1. Open sqlite3.c3i in editor tab (didOpen)
 	String dep_text = (String)file::load(tmem, dep_path)!!;

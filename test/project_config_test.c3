@@ -14,7 +14,7 @@ macro LspProject* load_project(String json, String filename = "project.json")
 	file::save(root.tappend(filename)!!, json)!!;
 	LspProject* proj = alloc::new(tmem, LspProject);
 	proj.init(tmem);
-	config::load(proj, { .uri = (LspUri)uri::from_file_path(tmem, root).to_raw_string(tmem) }, tmem);
+	config::load(proj, { .uri = uri::from_file_path(tmem, root).to_raw_string(tmem) }, tmem);
 	(void)path::rmtree(root);
 	return proj;
 }
@@ -86,7 +86,7 @@ fn void project_json5_takes_precedence_over_project_json()
 
 	LspProject* proj = alloc::new(tmem, LspProject);
 	proj.init(tmem);
-	config::load(proj, { .uri = (LspUri)uri::from_file_path(tmem, root).to_raw_string(tmem) }, tmem);
+	config::load(proj, { .uri = uri::from_file_path(tmem, root).to_raw_string(tmem) }, tmem);
 	test::eq(proj.config.sources[0], "json5/**");
 }
 
@@ -117,7 +117,7 @@ fn void reloading_config_frees_previous_one()
 	file::save(root.tappend("project.json")!!, `{ "sources": [ "src/**" ], "features": [ "F" ], "targets": { "app": { "sources-override": [ "app/**" ] } } }`)!!;
 
 	LspProject proj;
-	WorkspaceFolder wf = { .uri = (LspUri)uri::from_file_path(tmem, root).to_raw_string(tmem) };
+	WorkspaceFolder wf = { .uri = uri::from_file_path(tmem, root).to_raw_string(tmem) };
 	config::load(&proj, wf, mem);
 	config::load(&proj, wf, mem);
 	proj.config.free(mem);

@@ -19,7 +19,7 @@ fn void edited_project_config_is_reloaded() => @pool()
 	file::save(b_file, "module y;\n")!!;
 	Path config = root.tappend("project.json5")!!;
 	file::save(config, `{ "sources": [ "a/**" ] }`)!!;
-	DocumentUri config_uri = (DocumentUri)uri::from_file_path(tmem, (String)config).to_raw_string(tmem);
+	DocumentUri config_uri = uri::from_file_path(tmem, (String)config).to_raw_string(tmem);
 	String a_key = uri::from_file_path(tmem, a_file).path;
 	String b_key = uri::from_file_path(tmem, b_file).path;
 	String unsaved_key = uri::from_file_path(tmem, unsaved_file).path;
@@ -29,10 +29,10 @@ fn void edited_project_config_is_reloaded() => @pool()
 	defer server::set_std_path(old_std);
 	server::project_manager.init(mem);
 	defer server::project_manager.free();
-	server::project_manager.add_workspace_folder({ .uri = (LspUri)uri::from_file_path(tmem, (String)root).to_raw_string(tmem) });
+	server::project_manager.add_workspace_folder({ .uri = uri::from_file_path(tmem, (String)root).to_raw_string(tmem) });
 	server::project_manager.initial_process_all();
 	LspProject* proj = server::project_manager.get_or_create_project_for_path(a_key);
-	proj.open_file({ .uri = (DocumentUri)uri::from_file_path(tmem, unsaved_file).to_raw_string(tmem), .language_id = "c3", .version = 1, .text = "module unsaved;\n" }, is_open: true);
+	proj.open_file({ .uri = uri::from_file_path(tmem, unsaved_file).to_raw_string(tmem), .language_id = "c3", .version = 1, .text = "module unsaved;\n" }, is_open: true);
 	proj.update();
 	assert(proj.files.has_key(a_key));
 	assert(!proj.files.has_key(b_key));

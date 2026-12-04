@@ -165,7 +165,7 @@ struct InitializeParams
 fn DocumentUri InitializeParams.root(&self, Allocator allocator)
 {
 	if (self.root_uri.len > 0 || self.root_path.len == 0) return self.root_uri;
-	return (DocumentUri)uri::from_file_path(allocator, self.root_path).to_raw_string(allocator);
+	return uri::from_file_path(allocator, self.root_path).to_raw_string(allocator);
 }
 
 <*

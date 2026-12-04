@@ -24,12 +24,12 @@ fn void test_deleted_dependency_eviction_and_definition_guard()
 
 	Uri dep_uri = uri::from_file_path(mem, (String)dep_path);
 	defer dep_uri.free();
-	proj.open_file({ .uri = (DocumentUri)dep_uri.to_raw_string(tmem) }, from_disk: true);
+	proj.open_file({ .uri = dep_uri.to_raw_string(tmem) }, from_disk: true);
 
 	Uri main_uri = uri::from_file_path(mem, (String)main_path);
 	defer main_uri.free();
 	String main_source = (String)file::load(tmem, main_path)!!;
-	proj.open_file({ .uri = (DocumentUri)main_uri.to_raw_string(tmem), .text = main_source }, from_disk: false);
+	proj.open_file({ .uri = main_uri.to_raw_string(tmem), .text = main_source }, from_disk: false);
 	proj.update();
 
 	// 1. Initially valid: 0 diagnostics, goto-definition resolves to temp_dep.c3
@@ -49,7 +49,7 @@ fn void test_deleted_dependency_eviction_and_definition_guard()
 		{ .text = "module app;\nimport temp_dep;\nfn void main() {\n  temp_dep::dep_func(); // edit\n}\n" }
 	};
 	proj.change_file({
-		.document = { .uri = (DocumentUri)main_uri.to_raw_string(tmem), .version = 2 },
+		.document = { .uri = main_uri.to_raw_string(tmem), .version = 2 },
 		.content_changes = &changes
 	});
 	proj.update();
@@ -117,11 +117,11 @@ fn void closing_a_folder_keeps_files_of_similar_folders()
 	proj.init(mem);
 	defer proj.free();
 
-	proj.open_file({ .uri = (DocumentUri)uri::from_file_path(tmem, "/virtual/lib/a.c3").to_raw_string(tmem), .text = "module a;\n" }, from_disk: false);
-	proj.open_file({ .uri = (DocumentUri)uri::from_file_path(tmem, "/virtual/lib2/b.c3").to_raw_string(tmem), .text = "module b;\n" }, from_disk: false);
+	proj.open_file({ .uri = uri::from_file_path(tmem, "/virtual/lib/a.c3").to_raw_string(tmem), .text = "module a;\n" }, from_disk: false);
+	proj.open_file({ .uri = uri::from_file_path(tmem, "/virtual/lib2/b.c3").to_raw_string(tmem), .text = "module b;\n" }, from_disk: false);
 	proj.update();
 
-	proj.close_file((DocumentUri)uri::from_file_path(tmem, "/virtual/lib").to_raw_string(tmem));
+	proj.close_file(uri::from_file_path(tmem, "/virtual/lib").to_raw_string(tmem));
 	assert(!proj.files.has_key("/virtual/lib/a.c3"), "file in the closed folder kept");
 	assert(proj.files.has_key("/virtual/lib2/b.c3"), "file in a similar folder dropped");
 }
@@ -132,7 +132,7 @@ fn void closing_a_file_drops_its_diagnostics()
 	proj.init(mem);
 	defer proj.free();
 
-	DocumentUri doc = (DocumentUri)uri::from_file_path(tmem, "/virtual/broken.c3").to_raw_string(tmem);
+	DocumentUri doc = uri::from_file_path(tmem, "/virtual/broken.c3").to_raw_string(tmem);
 	proj.open_file({ .uri = doc, .text = "module broken;\nfn void f() { int x = ; }\n" }, from_disk: false);
 	proj.update();
 	assert(proj.workspace.get_diagnostics("/virtual/broken.c3").len > 0);

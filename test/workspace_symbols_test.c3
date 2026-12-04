@@ -52,7 +52,7 @@ fn void symbols_shared_by_projects_are_listed_once() => @pool()
 	defer server::set_std_path(old_std);
 	server::project_manager.init(mem);
 	defer server::project_manager.free();
-	server::project_manager.add_workspace_folder({ .uri = (LspUri)uri::from_file_path(tmem, (String)root).to_raw_string(tmem) });
+	server::project_manager.add_workspace_folder({ .uri = uri::from_file_path(tmem, (String)root).to_raw_string(tmem) });
 	server::project_manager.initial_process_all();
 
 	test::eq(server::workspace_symbols("shared_fn").len, 1);

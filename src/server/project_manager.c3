@@ -128,7 +128,7 @@ fn void ProjectManager.add_workspace_folder(&self, WorkspaceFolder wf)
 
 					Uri sub_u = uri::from_file_path(tmem, sub_str);
 					WorkspaceFolder sub_wf = {
-						.uri = (DocumentUri)sub_u.to_raw_string(tmem),
+						.uri = sub_u.to_raw_string(tmem),
 						.name = (String)entry
 					};
 					config::load(sub_proj_inst, sub_wf, self.allocator);
@@ -156,13 +156,13 @@ fn void ProjectManager.reload_config(&self, String root)
 	if (!proj) return;
 
 	log::info("Reloading project config in %s", root);
-	config::load(proj, { .uri = (LspUri)uri::from_file_path(tmem, root).to_raw_string(tmem) }, self.allocator);
+	config::load(proj, { .uri = uri::from_file_path(tmem, root).to_raw_string(tmem) }, self.allocator);
 
 	List{TextDocumentItem} open_docs;
 	open_docs.tinit();
 	proj.files.@each(; path, file)
 	{
-		if (file.is_open) open_docs.push({ .uri = (DocumentUri)file.uri.to_raw_string(tmem), .language_id = "c3", .version = file.version, .text = file.text.copy(tmem) });
+		if (file.is_open) open_docs.push({ .uri = file.uri.to_raw_string(tmem), .language_id = "c3", .version = file.version, .text = file.text.copy(tmem) });
 	};
 
 	bool was_initialized = proj.is_initialized;
@@ -226,7 +226,7 @@ fn LspProject* ProjectManager.get_or_create_project_for_path(&self, String file_
 
 		Uri root_u = uri::from_file_path(tmem, enclosing_root);
 		WorkspaceFolder wf = {
-			.uri = (DocumentUri)root_u.to_raw_string(tmem),
+			.uri = root_u.to_raw_string(tmem),
 			.name = "",
 		};
 
