@@ -175,9 +175,12 @@ fn void ProjectManager.reload_config(&self, String root)
 	if (was_initialized) proj.initial_process();
 }
 
+<*
+ Processes every project. A default project without a root waits for a file outside all projects.
+*>
 fn void ProjectManager.initial_process_all(&self)
 {
-	self.default_project.initial_process();
+	if (self.default_project.config.root_path.len > 0) self.default_project.initial_process();
 	self.projects.@each(; root, proj)
 	{
 		proj.initial_process();
@@ -212,7 +215,31 @@ fn LspProject* ProjectManager.get_or_create_project_for_path(&self, String file_
 		return best_proj;
 	}
 
-	// 2. Walk up to locate enclosing project.json5 / project.json / manifest.json
+	// 2. A project that already loaded the file, as its stdlib or a dependency, keeps it: the one
+	// the editor opened it in, so its edits reach one copy; else the active one, as after a
+	// go-to-definition from it; else any.
+	self.projects.@each(; root, proj)
+	{
+		if (try file = proj.files.get(file_path))
+		{
+			if (!best_proj && file.is_open) best_proj = proj;
+		}
+	};
+	if (!best_proj && self.active_project && self.active_project != &self.default_project && self.active_project.files.has_key(file_path))
+	{
+		best_proj = self.active_project;
+	}
+	self.projects.@each(; root, proj)
+	{
+		if (!best_proj && proj.files.has_key(file_path)) best_proj = proj;
+	};
+	if (best_proj)
+	{
+		self.active_project = best_proj;
+		return best_proj;
+	}
+
+	// 3. Walk up to locate enclosing project.json5 / project.json / manifest.json
 	if (try enclosing_root = find_enclosing_project_root(file_path))
 	{
 		if (try LspProject* existing = self.projects.get(enclosing_root))
