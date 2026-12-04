@@ -827,6 +827,8 @@ fn void? on_execute_command(LspMessage* message, ExecuteCommandParams* params)
 *>
 fn void watch_project_configs()
 {
+	FileSystemWatcher[] watchers = mem::temp_array(FileSystemWatcher, config::CONFIG_NAMES.len);
+	foreach (i, name : config::CONFIG_NAMES) watchers[i] = { .globPattern = string::tformat("**/%s", name) };
 	LspRegisterCapabilityRequest request = {
 		.jsonrpc = "2.0",
 		.id = "c3_ls/watch-project-configs",
@@ -835,11 +837,7 @@ fn void watch_project_configs()
 			{
 				.id = "c3_ls/project-configs",
 				.method = "workspace/didChangeWatchedFiles",
-				.registerOptions.watchers = {
-					{ .globPattern = "**/project.json5" },
-					{ .globPattern = "**/project.json" },
-					{ .globPattern = "**/manifest.json" },
-				},
+				.registerOptions.watchers = watchers,
 			},
 		},
 	};

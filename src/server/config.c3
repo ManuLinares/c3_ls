@@ -7,18 +7,14 @@ import std::io;
 
 import uri;
 
-<* In c3c's lookup order. *>
-const String[] PROJECT_CONFIG_NAMES = { "project.json5", "project.json" };
 const String MANIFEST_CONFIG_NAME = "manifest.json";
+<* Files that make a directory a project root: project files in c3c's lookup order, then a library manifest. *>
+const String[] CONFIG_NAMES = { "project.json5", "project.json", MANIFEST_CONFIG_NAME };
 
 <*
- Whether `path` names a project.json5, project.json or manifest.json.
+ Whether `path` names one of `CONFIG_NAMES`.
 *>
-fn bool is_project_config_file(String path)
-{
-	String name = path.file_tbasename() ?? "";
-	return name == MANIFEST_CONFIG_NAME || array::contains(PROJECT_CONFIG_NAMES, name);
-}
+fn bool is_project_config_file(String path) => array::contains(CONFIG_NAMES, path.file_tbasename() ?? "");
 
 struct TargetConfig
 {
@@ -86,23 +82,22 @@ fn void load(LspProject* lsp_project, WorkspaceFolder wf, Allocator allocator)
 		return;
 	}
 
-	bool found_project;
-	String filename = MANIFEST_CONFIG_NAME;
-	foreach (name : PROJECT_CONFIG_NAMES)
+	String filename;
+	foreach (name : CONFIG_NAMES)
 	{
 		if (path::exists(root_path.tappend(name) ?? (Path)""))
 		{
-			found_project = true;
 			filename = name;
 			break;
 		}
 	}
-	Path config_path = root_path.tappend(filename) ?? (Path)"";
-	if (!found_project && !path::exists(config_path))
+	if (!filename.len)
 	{
 		log::error("No project.json5, project.json or manifest.json found in root.");
 		return;
 	}
+	bool found_project = filename != MANIFEST_CONFIG_NAME;
+	Path config_path = root_path.tappend(filename) ?? (Path)"";
 
 	String? json_content = (String)file::load_temp(config_path);
 	if (catch json_content)

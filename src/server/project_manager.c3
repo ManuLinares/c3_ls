@@ -59,11 +59,11 @@ macro void ProjectManager.@each_project(&self; @body(LspProject* project))
 fn bool is_project_root_dir(Path dir)
 {
 	String dir_clean = ((String)dir).trim_right("/\\");
-	foreach (name : config::PROJECT_CONFIG_NAMES)
+	foreach (name : config::CONFIG_NAMES)
 	{
 		if (file::exists(string::tformat("%s/%s", dir_clean, name))) return true;
 	}
-	return file::exists(string::tformat("%s/%s", dir_clean, config::MANIFEST_CONFIG_NAME));
+	return false;
 }
 
 <*
@@ -91,12 +91,48 @@ fn String? find_enclosing_project_root(String file_path)
 	return NOT_FOUND~;
 }
 
+<*
+ Creates the project rooted at `root`, a file key, from its config and registers it.
+*>
+fn LspProject* ProjectManager.register_project(&self, String root)
+{
+	LspProject* proj = alloc::new(self.allocator, LspProject);
+	proj.init(self.allocator, self.shared_files);
+	config::load(proj, { .uri = uri::from_file_path(tmem, root).to_raw_string(tmem) }, self.allocator);
+	self.projects.set(root, proj);
+	return proj;
+}
+
+<*
+ Moves the documents the editor opened in the default project under `root` to `proj`, with their text,
+ so their edits keep reaching the editor's copy.
+*>
+fn void ProjectManager.adopt_open_documents(&self, LspProject* proj, String root)
+{
+	List{TextDocumentItem} docs;
+	docs.tinit();
+	List{String} paths;
+	paths.tinit();
+	self.default_project.files.@each(; path, file)
+	{
+		if (file.is_open && is_in_dir(path, root))
+		{
+			docs.push({ .uri = file.uri.to_raw_string(tmem), .language_id = "c3", .version = file.version, .text = file.text.copy(tmem) });
+			paths.push(path.copy(tmem));
+		}
+	};
+	foreach (path : paths) self.default_project.evict(path);
+	foreach (doc : docs) proj.open_file(doc, is_open: true);
+}
+
 fn void ProjectManager.add_workspace_folder(&self, WorkspaceFolder wf)
 {
 	Uri? u = uri::parse(tmem, wf.uri);
 	if (catch u) return;
 
+	// Keyed like the roots found on disk: without the trailing '/' of a folder uri, except a filesystem root.
 	String root_str = u.path;
+	if (root_str.len > 1 && root_str.ends_with("/") && !root_str.ends_with(":/")) root_str = root_str[:^1];
 	Path? root_p = path::tnew(root_str);
 	if (catch root_p) return;
 
@@ -104,17 +140,11 @@ fn void ProjectManager.add_workspace_folder(&self, WorkspaceFolder wf)
 	{
 		if (!self.projects.has_key(root_str))
 		{
-			LspProject* proj = alloc::new(self.allocator, LspProject);
-			proj.init(self.allocator, self.shared_files);
-			config::load(proj, wf, self.allocator);
-			self.projects.set(root_str, proj);
+			self.register_project(root_str);
 			log::info("Registered project root: %s", root_str);
 		}
 		return;
 	}
-
-	// Fallback when root folder has no project file: configure default_project
-	config::load(&self.default_project, wf, self.allocator);
 
 	// Shallow scan of immediate subdirectories (depth 1) for project roots
 	if (try entries = path::ls(tmem, root_p, no_dirs: false, mask: "", recursive: false))
@@ -130,16 +160,7 @@ fn void ProjectManager.add_workspace_folder(&self, WorkspaceFolder wf)
 				String sub_str = uri::normalize_path(tmem, (String)sub_p);
 				if (!self.projects.has_key(sub_str))
 				{
-					LspProject* sub_proj_inst = alloc::new(self.allocator, LspProject);
-					sub_proj_inst.init(self.allocator, self.shared_files);
-
-					Uri sub_u = uri::from_file_path(tmem, sub_str);
-					WorkspaceFolder sub_wf = {
-						.uri = sub_u.to_raw_string(tmem),
-						.name = (String)entry
-					};
-					config::load(sub_proj_inst, sub_wf, self.allocator);
-					self.projects.set(sub_str, sub_proj_inst);
+					self.register_project(sub_str);
 					log::info("Discovered subproject root: %s", sub_str);
 				}
 			}
@@ -148,19 +169,23 @@ fn void ProjectManager.add_workspace_folder(&self, WorkspaceFolder wf)
 }
 
 <*
- Rebuilds the project rooted at `root` from its rewritten config, keeping the editor's open documents.
- A config that fails to load leaves the previous one in place.
+ Rebuilds the project rooted at `root` from its rewritten config, keeping the editor's open documents,
+ or creates it from a new config. A config that fails to load leaves the previous one in place.
 *>
 fn void ProjectManager.reload_config(&self, String root)
 {
-	String key = uri::normalize_path(tmem, root).trim_right("/");
-	LspProject* proj;
-	self.projects.@each(; proj_root, p)
+	String key = uri::normalize_path(tmem, root);
+	LspProject* proj = self.projects.get(key) ?? null;
+	if (!proj)
 	{
-		if (uri::normalize_path(tmem, proj_root).trim_right("/") == key) proj = p;
-	};
-	if (!proj && uri::normalize_path(tmem, self.default_project.config.root_path).trim_right("/") == key) proj = &self.default_project;
-	if (!proj) return;
+		// A config created in a folder that was no project yet.
+		if (!is_project_root_dir(path::tnew(root) ?? (Path)"")) return;
+		proj = self.register_project(key);
+		log::info("Registered project root: %s", key);
+		self.adopt_open_documents(proj, key);
+		proj.initial_process();
+		return;
+	}
 
 	log::info("Reloading project config in %s", root);
 	config::load(proj, { .uri = uri::from_file_path(tmem, root).to_raw_string(tmem) }, self.allocator);
@@ -223,11 +248,10 @@ fn void ProjectManager.reshare_file(&self, String key)
 }
 
 <*
- Processes every project. A default project without a root waits for a file outside all projects.
+ Processes every project with a root. The default project waits for a file outside all projects.
 *>
 fn void ProjectManager.initial_process_all(&self)
 {
-	if (self.default_project.config.root_path.len > 0) self.default_project.initial_process();
 	self.projects.@each(; root, proj)
 	{
 		proj.initial_process();
@@ -295,19 +319,9 @@ fn LspProject* ProjectManager.get_or_create_project_for_path(&self, String file_
 			return existing;
 		}
 
-		LspProject* new_proj = alloc::new(self.allocator, LspProject);
-		new_proj.init(self.allocator, self.shared_files);
-
-		Uri root_u = uri::from_file_path(tmem, enclosing_root);
-		WorkspaceFolder wf = {
-			.uri = root_u.to_raw_string(tmem),
-			.name = "",
-		};
-
-		config::load(new_proj, wf, self.allocator);
+		LspProject* new_proj = self.register_project(enclosing_root);
+		self.adopt_open_documents(new_proj, enclosing_root);
 		new_proj.initial_process();
-
-		self.projects.set(enclosing_root, new_proj);
 		log::info("Dynamically attached project root: %s", enclosing_root);
 
 		self.active_project = new_proj;
