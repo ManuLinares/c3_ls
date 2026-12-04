@@ -44,6 +44,15 @@ fn SignatureHelpResult? signature_help(LspProject* project, Uri uri, LspPosition
 
 	GenericBinding binding = target.binding;
 	String sig_label = query::substitute(declaration::signature(actx, target.decl, symbol_name, true), binding.params, binding.args);
+	// A function pointer is declared with an alias; its parameters are in the `fn` type behind it.
+	if (target.decl.kind == VAR_DECL)
+	{
+		SourceFile* decl_sf = source_file::file_of(actx, target.decl) ?? sf;
+		if (try fn_type = query::function_type(actx, decl_sf, target.decl.as(VarDecl).type.get() ?? null))
+		{
+			sig_label = string::tformat("%s: %s", sig_label, query::substitute(declaration::node_text(actx, (Node*)fn_type), binding.params, binding.args));
+		}
+	}
 
 	List{ParameterInformation} params;
 	params.tinit();

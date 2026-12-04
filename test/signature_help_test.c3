@@ -192,3 +192,27 @@ fn void signature_help_skips_block_comments()
 		assert(res.signatures.len == 1 && res.signatures[0].activeParameter == 1, "%d:%d: %d signatures, param %d", pos.line, pos.character, res.signatures.len, res.signatures.len ? (int)res.signatures[0].activeParameter : -1);
 	}
 }
+
+macro SignatureInformation @fn_pointer_signature(String source, uint line, uint character)
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+	proj.workspace.process_file("/virtual/sig_fn_pointer.c3", source);
+	SignatureHelpResult res = signature_help::signature_help(&proj, uri::from_file_path(tmem, "/virtual/sig_fn_pointer.c3"), { line, character })!!;
+	assert(res.signatures.len == 1);
+	return res.signatures[0];
+}
+
+fn void signature_of_fn_pointer_field_shows_its_aliased_type()
+{
+	SignatureInformation sig = @fn_pointer_signature("module app;\nalias MyFn = fn void(int a);\nstruct VTable\n{\n    MyFn func;\n}\nfn void test()\n{\n    VTable vtable;\n    vtable.func(1);\n}\n", 9, 16);
+	test::eq(sig.label, "MyFn func: fn void(int a)");
+	test::eq(sig.parameters.len, 1);
+	// Editors highlight a parameter by finding its label in the signature's.
+	assert(sig.label.contains(sig.parameters[0].label));
+
+	// While the call is being typed.
+	sig = @fn_pointer_signature("module app;\nalias MyFn = fn void(int a);\nstruct VTable\n{\n    MyFn func;\n}\nfn void test()\n{\n    VTable vtable;\n    vtable.func(\n}\n", 9, 16);
+	test::eq(sig.label, "MyFn func: fn void(int a)");
+}

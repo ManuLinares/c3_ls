@@ -1418,3 +1418,14 @@ fn void local_declared_later_not_visible()
 	LspLocation[] locs = definition::goto_definition(&proj, doc_uri, { .line = 4, .character = 1 })!!;
 	assert(locs.len == 1 && locs[0].range.start.line == 1, "%d results, first at %d", locs.len, locs.len ? (int)locs[0].range.start.line : -1);
 }
+
+fn void hover_on_fn_pointer_field_shows_its_alias()
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+	String source = "module app;\nalias MyFn = fn void(int a);\nstruct VTable\n{\n    MyFn func;\n}\nfn void test()\n{\n    VTable vtable;\n    vtable.func(1);\n}\n";
+	proj.workspace.process_file("/virtual/hover_fn_pointer.c3", source);
+	String text = analysis::hover::hover(&proj, uri::from_file_path(tmem, "/virtual/hover_fn_pointer.c3"), { 9, 13 })!!;
+	test::eq(text, "```c3\nMyFn func\n```\n```c3\nalias MyFn = fn void(int a)\n```\nmodule `app`");
+}

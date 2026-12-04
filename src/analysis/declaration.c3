@@ -66,9 +66,24 @@ fn String header(AnalyzerContext* ctx, Node* node, String name, GenericBinding b
 {
 	String sig = query::substitute(signature(ctx, node, name), binding.params, binding.args);
 	if (@ok(query::label_of(node))) return string::tformat("```c3\n%s\n```\nline %d", sig, node.range.start.line + 1);
+	// A function pointer's parameters are only in its alias.
+	if (try alias_decl = fn_alias_of(ctx, node)) sig = string::tformat("%s\n```\n```c3\n%s", sig, text(ctx, alias_decl, true));
 	String mod = module_name(ctx, node);
 	if (!mod.len) return string::tformat("```c3\n%s\n```", sig);
 	return string::tformat("```c3\n%s\n```\nmodule `%s`", sig, mod);
+}
+
+<*
+ The alias written as the type of the variable `node`, when it stands for a `fn` type.
+*>
+fn Node*? fn_alias_of(AnalyzerContext* ctx, Node* node) @local
+{
+	if (node.kind != VAR_DECL) return NOT_FOUND~;
+	Node* type = node.as(VarDecl).type.get()!;
+	if (type.kind != TYPE_EXPR || type.as(TypeExpr).type_kind != TYPE_IDENTIFIER) return NOT_FOUND~;
+	SourceFile* sf = source_file::file_of(ctx, node)!;
+	if (!@ok(query::function_type(ctx, sf, type))) return NOT_FOUND~;
+	return query::find_type_node_in_context(ctx, sf, type.as(TypeExpr).unresolved.name.get().text);
 }
 
 <*

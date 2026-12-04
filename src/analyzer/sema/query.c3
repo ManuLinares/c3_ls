@@ -1728,7 +1728,7 @@ fn NodeArray callable_params(AnalyzerContext* context, SourceFile* sf, Node* dec
 <*
  The `fn` type `type` is, directly or through aliases, or null.
 *>
-fn TypeExpr*? function_type(AnalyzerContext* context, SourceFile* sf, Node* type) @local
+fn TypeExpr*? function_type(AnalyzerContext* context, SourceFile* sf, Node* type)
 {
 	for (int depth = 0; depth < MAX_ALIAS_DEPTH && type && type.kind == TYPE_EXPR; depth++)
 	{
