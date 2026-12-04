@@ -555,18 +555,37 @@ fn void? on_did_open(LspMessage* message, DidOpenParams* params)
 {
 	LspProject* proj = get_project_for_raw_uri(params.document.uri);
 	proj.open_file(params.document, is_open: true);
+	mirror_to_other_projects(proj, params.document.uri);
 }
 
 fn void? on_did_change(LspMessage* message, DidChangeParams* params)
 {
 	LspProject* proj = get_project_for_raw_uri(params.document.uri);
 	proj.change_file(*params);
+	mirror_to_other_projects(proj, params.document.uri);
 }
 
 fn void? on_did_close(LspMessage* message, DidCloseParams* params)
 {
 	LspProject* proj = get_project_for_raw_uri(params.document.uri);
 	proj.close_document(params.document.uri);
+	mirror_to_other_projects(proj, params.document.uri);
+}
+
+<*
+ Gives every other project that loaded the document `owner`'s copy of it, so sources several
+ projects list stay in step with the editor.
+*>
+fn void mirror_to_other_projects(LspProject* owner, DocumentUri document)
+{
+	Uri? u = uri::parse(tmem, document);
+	if (catch u) return;
+	LspFile owned;
+	if (try file = owner.files.get(u.path)) owned = *file;
+	project_manager.@each_project(; LspProject* proj)
+	{
+		if (proj != owner) proj.mirror_file(u.path, owned.is_open ? owned.text : "", owned.version, owned.is_open);
+	};
 }
 
 fn void? on_did_save(LspMessage* message, DidSaveParams* params)

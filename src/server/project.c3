@@ -179,6 +179,21 @@ fn void LspProject.open_file(&self, TextDocumentItem document, bool from_disk = 
 	self.process_queue.push(file);
 }
 
+<*
+ Takes the editor's text for `path`, a file another project owns that this one loaded too, or the
+ disk's when `text` is empty. The file is only re-registered: its owner analyzes it and publishes
+ its diagnostics.
+*>
+fn void LspProject.mirror_file(&self, String path, String text, int version, bool is_open)
+{
+	LspFile*? file = self.files.get(path);
+	if (catch file) return;
+	file.set_text(self.allocator, text);
+	file.version = version;
+	file.is_open = is_open;
+	self.process_queue.push({ .path = file.uri.path, .source_text = file.text, .is_library = true });
+}
+
 fn void LspProject.change_file(&self, DidChangeParams params)
 {
 	String raw_uri = params.document.uri;
