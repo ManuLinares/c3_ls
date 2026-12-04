@@ -1,6 +1,6 @@
 module lsp::server;
 
-import lsp, uri, std::io, std::thread, std::os::process, std::collections::object, std::collections::list, std::encoding::json;
+import lsp, uri, std::io, std::thread, std::os::process, std::collections::object, std::collections::list, std::collections::set, std::encoding::json;
 
 bool is_ready;
 bool cli_std_path_set;
@@ -16,6 +16,7 @@ struct ClientSupport
 	bool snippets;
 	bool label_details;
 	bool resolves_detail;
+	bool watches_files;
 }
 
 LogLevel log_level;
@@ -134,6 +135,36 @@ struct CompletionResult
 {
 	bool isIncomplete;
 	CompletionItem[] items;
+}
+
+struct FileSystemWatcher
+{
+	String globPattern;
+}
+
+struct DidChangeWatchedFilesRegistrationOptions
+{
+	FileSystemWatcher[] watchers;
+}
+
+struct Registration
+{
+	String id;
+	String method;
+	DidChangeWatchedFilesRegistrationOptions registerOptions;
+}
+
+struct RegistrationParams
+{
+	Registration[] registrations;
+}
+
+struct LspRegisterCapabilityRequest
+{
+	String jsonrpc;
+	String id;
+	String method;
+	RegistrationParams params;
 }
 
 struct LspPublishDiagnosticsNotification
@@ -360,6 +391,7 @@ fn void? route(LspMessage* message) @local
 		case INITIALIZED:
 			log::info("received Initialized");
 			is_ready = true;
+			if (client.watches_files) watch_project_configs();
 			project_manager.initial_process_all();
 		case DID_OPEN: on_did_open(message, &message.params.did_open)!;
 		case DID_CHANGE: on_did_change(message, &message.params.did_change)!;
@@ -499,6 +531,7 @@ fn void? on_initialize(LspMessage* message, InitializeParams* params)
 		.multiline_tokens = params.capabilities.text_document.semantic_tokens.multiline_token_support,
 		.snippets = completion_item.snippet_support,
 		.label_details = completion_item.label_details_support,
+		.watches_files = params.capabilities.workspace.did_change_watched_files.dynamic_registration,
 	};
 	foreach (property : completion_item.resolve_support.properties)
 	{
@@ -521,7 +554,7 @@ fn void? on_initialize(LspMessage* message, InitializeParams* params)
 fn void? on_did_open(LspMessage* message, DidOpenParams* params)
 {
 	LspProject* proj = get_project_for_raw_uri(params.document.uri);
-	proj.open_file(params.document);
+	proj.open_file(params.document, is_open: true);
 }
 
 fn void? on_did_change(LspMessage* message, DidChangeParams* params)
@@ -538,6 +571,18 @@ fn void? on_did_close(LspMessage* message, DidCloseParams* params)
 
 fn void? on_did_save(LspMessage* message, DidSaveParams* params)
 {
+	// A client that watches files reports the save as a change too.
+	if (!client.watches_files)
+	{
+		if (try u = uri::parse(tmem, params.document.uri))
+		{
+			if (config::is_project_config_file(u.path))
+			{
+				project_manager.reload_config(u.path.path_tdirname()!);
+				return;
+			}
+		}
+	}
 	LspProject* proj = get_project_for_raw_uri(params.document.uri);
 	proj.save_file(params.document.uri);
 }
@@ -747,10 +792,45 @@ fn void? on_execute_command(LspMessage* message, ExecuteCommandParams* params)
 	respond{Object*}(message, null);
 }
 
+<*
+ Asks the client to report changes to project configs, which no open document covers.
+*>
+fn void watch_project_configs()
+{
+	LspRegisterCapabilityRequest request = {
+		.jsonrpc = "2.0",
+		.id = "c3_ls/watch-project-configs",
+		.method = "client/registerCapability",
+		.params.registrations = {
+			{
+				.id = "c3_ls/project-configs",
+				.method = "workspace/didChangeWatchedFiles",
+				.registerOptions.watchers = {
+					{ .globPattern = "**/project.json5" },
+					{ .globPattern = "**/project.json" },
+					{ .globPattern = "**/manifest.json" },
+				},
+			},
+		},
+	};
+	io_handler::write(translator::encode(request, tmem));
+}
+
 fn void? on_did_change_watched(LspMessage* message, DidChangeWatchedFilesParams* params)
 {
+	HashSet{String} reloaded_roots;
+	reloaded_roots.tinit();
 	foreach (ev : params.changes)
 	{
+		if (try u = uri::parse(tmem, ev.uri))
+		{
+			if (config::is_project_config_file(u.path))
+			{
+				String root = u.path.path_tdirname()!;
+				if (reloaded_roots.add(root)) project_manager.reload_config(root);
+				continue;
+			}
+		}
 		if (ev.type == 3) // FileChangeType.DELETED
 		{
 			LspProject* proj = get_project_for_raw_uri(ev.uri);

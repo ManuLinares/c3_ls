@@ -130,9 +130,20 @@ struct TextDocumentClientCapabilities
 	CompletionClientCapabilities completion;
 }
 
+struct DidChangeWatchedFilesClientCapabilities
+{
+	bool dynamic_registration @Json("dynamicRegistration");
+}
+
+struct WorkspaceClientCapabilities
+{
+	DidChangeWatchedFilesClientCapabilities did_change_watched_files @Json("didChangeWatchedFiles");
+}
+
 struct ClientCapabilities
 {
 	TextDocumentClientCapabilities text_document @Json("textDocument");
+	WorkspaceClientCapabilities workspace;
 }
 
 struct InitializeParams

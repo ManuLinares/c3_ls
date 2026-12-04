@@ -31,7 +31,7 @@ fn void ProjectManager.free(&self)
 	};
 	self.projects.free();
 	self.default_project.free();
-	self.active_project = null;
+	*self = {};
 }
 
 <*
@@ -138,6 +138,41 @@ fn void ProjectManager.add_workspace_folder(&self, WorkspaceFolder wf)
 			}
 		}
 	}
+}
+
+<*
+ Rebuilds the project rooted at `root` from its rewritten config, keeping the editor's open documents.
+ A config that fails to load leaves the previous one in place.
+*>
+fn void ProjectManager.reload_config(&self, String root)
+{
+	String key = uri::normalize_path(tmem, root).trim_right("/");
+	LspProject* proj;
+	self.projects.@each(; proj_root, p)
+	{
+		if (uri::normalize_path(tmem, proj_root).trim_right("/") == key) proj = p;
+	};
+	if (!proj && uri::normalize_path(tmem, self.default_project.config.root_path).trim_right("/") == key) proj = &self.default_project;
+	if (!proj) return;
+
+	log::info("Reloading project config in %s", root);
+	config::load(proj, { .uri = (LspUri)uri::from_file_path(tmem, root).to_raw_string(tmem) }, self.allocator);
+
+	List{TextDocumentItem} open_docs;
+	open_docs.tinit();
+	proj.files.@each(; path, file)
+	{
+		if (file.is_open) open_docs.push({ .uri = (DocumentUri)file.uri.to_raw_string(tmem), .language_id = "c3", .version = file.version, .text = file.text.copy(tmem) });
+	};
+
+	bool was_initialized = proj.is_initialized;
+	ProjectConfig conf = proj.config;
+	proj.config = {};
+	proj.free();
+	proj.init(self.allocator);
+	proj.config = conf;
+	foreach (doc : open_docs) proj.open_file(doc, is_open: true);
+	if (was_initialized) proj.initial_process();
 }
 
 fn void ProjectManager.initial_process_all(&self)

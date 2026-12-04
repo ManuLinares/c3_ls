@@ -20,6 +20,7 @@ struct LspFile
 	String text;
 	int version;
 	bool is_library;
+	bool is_open;
 }
 
 fn void LspFile.free(&self, Allocator allocator)
@@ -86,6 +87,7 @@ fn void LspProject.free(&self)
 	self.process_queue.free();
 	self.config.free(self.allocator);
 	self.source_groups.free();
+	*self = {};
 }
 
 <*
@@ -99,8 +101,9 @@ fn void LspProject.open_path(&self, String path, bool from_disk = true)
 <*
  Start tracking a document.
  @param from_disk : "true for a workspace scan, which carries no text and is read off disk; false for a didOpen, which carries the editor's buffer"
+ @param is_open : "true for a didOpen: the editor holds the document until didClose"
 *>
-fn void LspProject.open_file(&self, TextDocumentItem document, bool from_disk = false)
+fn void LspProject.open_file(&self, TextDocumentItem document, bool from_disk = false, bool is_open = false)
 {
 	String raw_uri = document.uri;
 
@@ -140,6 +143,7 @@ fn void LspProject.open_file(&self, TextDocumentItem document, bool from_disk = 
 
 		tracked.set_text(self.allocator, document.text);
 		tracked.version = document.version;
+		if (is_open) tracked.is_open = true;
 		tracked.is_library = false; // User opened this file in editor; publish diagnostics on edit!
 
 		// lookup_key points into the Uri freed above; the tracked file owns
@@ -159,6 +163,7 @@ fn void LspProject.open_file(&self, TextDocumentItem document, bool from_disk = 
 		.uri = file_uri,
 		.version = document.version,
 		.is_library = from_disk,
+		.is_open = is_open,
 	};
 	lsp_file.set_text(self.allocator, document.text);
 
@@ -256,6 +261,7 @@ fn void LspProject.close_document(&self, DocumentUri document)
 	{
 		file.set_text(self.allocator, "");
 		file.is_library = true;
+		file.is_open = false;
 
 		FileInput input = {
 			.source_text = "",

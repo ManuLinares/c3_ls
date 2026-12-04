@@ -25,6 +25,12 @@ fn void initialize_with_nulls_and_folders()
 	test::eq(p.workspace_folders[0].uri, "file:///w");
 }
 
+fn void initialize_watched_files_capability()
+{
+	InitializeParams p = decode(`{"id":1,"method":"initialize","params":{"capabilities":{"workspace":{"didChangeWatchedFiles":{"dynamicRegistration":true}}}}}`).params.initialize;
+	assert(p.capabilities.workspace.did_change_watched_files.dynamic_registration);
+}
+
 fn void initialize_root_path_fallback_and_option_spellings()
 {
 	InitializeParams p = decode(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"rootPath":"/tmp/ws","initializationOptions":{"compilerPath":"/bin/c3c","stdlib-path":"/lib/std"}}}`).params.initialize;

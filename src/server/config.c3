@@ -11,6 +11,15 @@ import uri;
 const String[] PROJECT_CONFIG_NAMES = { "project.json5", "project.json" };
 const String MANIFEST_CONFIG_NAME = "manifest.json";
 
+<*
+ Whether `path` names a project.json5, project.json or manifest.json.
+*>
+fn bool is_project_config_file(String path)
+{
+	String name = path.file_tbasename() ?? "";
+	return name == MANIFEST_CONFIG_NAME || array::contains(PROJECT_CONFIG_NAMES, name);
+}
+
 struct TargetConfig
 {
 	String[] sources;
