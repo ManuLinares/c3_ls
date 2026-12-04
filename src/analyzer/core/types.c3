@@ -15,11 +15,20 @@ struct SourceFile
 	NodeID min_node_id;
 	NodeID max_node_id;
 	HashSet{String} identifiers; // Every identifier spelled in `content`.
-	<* Features enabled for this file in addition to the context's, such as TESTING in a test file. *>
-	String[] features;
-	<* What `registry::register` added this file's declarations to, so unregistering touches only those. *>
+}
+
+<*
+ What one context holds for a file, which several contexts may share.
+*>
+struct FileState
+{
+	<* What `registry::register` added the file's declarations to, so unregistering touches only those. *>
 	List{Registration} registrations;
 	List{Module*} modules;
+	<* Features enabled for the file in addition to the context's, such as TESTING in a test file. *>
+	String[] features;
+	<* Another context parsed the file and owns it. *>
+	bool borrowed;
 }
 
 <*
@@ -57,6 +66,8 @@ struct AnalyzerContext
 	HashMap{String, SourceFile*} files;
 	List{SourceFile*} files_by_node_id;
 	HashMap{String, Module*} modules;
+	<* Keyed by file path, like `files`. *>
+	HashMap{String, FileState} file_states;
 	Lookup* lookup;
 	Registry* registry;
 	Allocator allocator;

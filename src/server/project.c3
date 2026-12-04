@@ -12,6 +12,7 @@ import libc;
 
 import lsp::server, lsp::utils;
 import analyzer::core::source_file;
+import analyzer::core::context;
 import uri;
 
 struct LspFile
@@ -63,11 +64,14 @@ struct LspProject
 	Allocator allocator;
 	List{SourceGroup} source_groups;
 	bool is_initialized;
+	<* Parses stdlib files once for every project; null to parse them in this project. *>
+	AnalyzerContext* shared_files;
 }
 
-fn void LspProject.init(&self, Allocator allocator)
+fn void LspProject.init(&self, Allocator allocator, AnalyzerContext* shared_files = null)
 {
 	self.allocator = allocator;
+	self.shared_files = shared_files;
 	self.files.init(allocator);
 	self.process_queue.init(allocator);
 	self.workspace.init(allocator);
@@ -640,12 +644,12 @@ fn void LspProject.update(&self)
 			if (try sf = self.workspace.get_source_file_by_path(target_path))
 			{
 				List{String} features;
-				features.init(&sf.arena);
+				features.tinit();
 				features.push_all(self.config.features);
 				String target = self.get_c3c_target(target_path);
 				if (target.len) features.push_all(self.config.targets[target]!!.own_features());
 				if (self.is_test_source_file(target_path)) features.push("TESTING");
-				sf.features = features.array_view();
+				context::set_features(self.workspace.ctx, sf, features.array_view());
 			}
 		}
 	}
@@ -694,7 +698,32 @@ fn void LspProject.process_stdlib(&self)
 	String[] paths = utils::find_source_files(tmem, base_path);
 	foreach (matched : paths)
 	{
-		self.open_path(matched);
+		if (!self.shared_files)
+		{
+			self.open_path(matched);
+			continue;
+		}
+		Uri file_uri = uri::from_file_path(self.allocator, matched);
+		String key = file_uri.path;
+		if (self.files.has_key(key))
+		{
+			file_uri.free();
+			continue;
+		}
+		if (!self.shared_files.files.has_key(key))
+		{
+			String? text = (String)file::load_temp(matched);
+			if (catch text)
+			{
+				file_uri.free();
+				continue;
+			}
+			context::parse_and_register(self.shared_files, text, key);
+		}
+		LspFile* lsp_file = alloc::new(self.allocator, LspFile);
+		*lsp_file = { .uri = file_uri, .is_library = true };
+		self.files[key] = lsp_file;
+		context::register_borrowed(self.workspace.ctx, self.shared_files.files.get(key)!!);
 	}
 }
 

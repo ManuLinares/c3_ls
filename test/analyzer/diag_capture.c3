@@ -37,7 +37,7 @@ fn Diag[] diagnostics_for(String src, DiagnosticLevel level, String[] features =
 	defer diagnostics::callback = null;
 	AnalyzerContext* context = context::create(tmem);
 	context::parse_and_register(context, src, "capture.c3");
-	context.files.get("capture.c3")!!.features = features;
+	context::set_features(context, context.files.get("capture.c3")!!, features);
 	context::analyze_file(context, "capture.c3");
 
 	Diag[] out = mem::temp_array(Diag, captured.len());

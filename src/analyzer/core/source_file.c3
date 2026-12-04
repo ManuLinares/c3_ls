@@ -26,8 +26,6 @@ fn SourceFile* create(AnalyzerContext* context, String buffer, String path, Allo
 	source_file.lexer = lexer;
 
 	source_file.identifiers.init(&source_file.arena);
-	source_file.registrations.init(&source_file.arena);
-	source_file.modules.init(&source_file.arena);
 	foreach (tok : lexer.tokens)
 	{
 		if (tok.kind.is_identifier()) source_file.identifiers.add(tok.value);
@@ -95,9 +93,11 @@ fn void unregister_source_file(AnalyzerContext* context, SourceFile* sf)
 {
 	if (!context || !sf) return;
 
+	FileState*? state = context.file_states.get_ref(sf.path);
+	if (catch state) return;
 	if (Registry* reg = context.registry)
 	{
-		foreach (r : sf.registrations)
+		foreach (r : state.registrations)
 		{
 			switch (r.map)
 			{
@@ -110,9 +110,7 @@ fn void unregister_source_file(AnalyzerContext* context, SourceFile* sf)
 			}
 		}
 	}
-	sf.registrations.clear();
-
-	foreach (mod : sf.modules)
+	foreach (mod : state.modules)
 	{
 		mod.nodes.remove_using_test(&node_in_file, sf);
 		mod.module_decls.remove_using_test(&decl_in_file, sf);
@@ -122,15 +120,24 @@ fn void unregister_source_file(AnalyzerContext* context, SourceFile* sf)
 			mod::free(context, mod);
 		}
 	}
-	sf.modules.clear();
+	state.registrations.free();
+	state.modules.free();
+	alloc::free(context.allocator, state.features.ptr);
+	(void)context.file_states.remove(sf.path);
 }
 
+<*
+ Removes `sf` from `context`, and frees it unless another context owns it.
+*>
 fn void free(AnalyzerContext* context, SourceFile* sf)
 {
+	bool borrowed;
+	if (try state = context.file_states.get_ref(sf.path)) borrowed = state.borrowed;
 	unregister_source_file(context, sf);
-	if (sf.lexer) lexer::free(context, sf.lexer);
 	(void)context.files.remove(sf.path);
 	context.files_by_node_id.remove_first_item(sf);
+	if (borrowed) return;
+	if (sf.lexer) lexer::free(context, sf.lexer);
 	sf.arena.free();
 	alloc::free(context.allocator, sf);
 }

@@ -43,7 +43,7 @@ fn void push_feat_attributes(Node* owner, List{AttributeDecl*}* out) @local
 *>
 fn bool has_feature(AnalyzerContext* context, String[] features, SourceFile* caller, String feature, List{String}* resolving = null)
 {
-	if (array::contains(features, feature) || (caller && array::contains(caller.features, feature))) return true;
+	if (array::contains(features, feature) || array::contains(context::features_of(context, caller), feature)) return true;
 	Node*? def = featdef_of(context, feature);
 	if (catch def) return false;
 	FeatdefDecl* fd = def.as(FeatdefDecl);

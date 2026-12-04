@@ -55,7 +55,8 @@ fn void register(AnalyzerContext* context, SourceFile* sf) => @pool()
 			if (mod_name.len == 0) mod_name = "default";
 			current_mod = mod::create(context, mod_name);
 		}
-		if (!sf.modules.contains(current_mod)) sf.modules.push(current_mod);
+		FileState* state = context::file_state(context, sf);
+		if (!state.modules.contains(current_mod)) state.modules.push(current_mod);
 
 		register_and_dispatch(context, sf, current_mod, statement);
 	}
@@ -108,7 +109,7 @@ macro String @index(#map, RegistryMap $map, $Info, AnalyzerContext* context, Sou
 	$Info* info = alloc::new(&context.registry.arena, $Info);
 	*info = { .next = #map.get(owned_key) ?? null, .mod = mod.name, .node = node };
 	#map.set(owned_key, info);
-	sf.registrations.push({ $map, owned_key });
+	context::file_state(context, sf).registrations.push({ $map, owned_key });
 	return owned_key;
 }
 

@@ -5,6 +5,8 @@ import std::collections::list;
 import std::io;
 import uri;
 import lsp::core::config;
+import analyzer::core::context;
+import analyzer::core::source_file;
 
 struct ProjectManager
 {
@@ -12,13 +14,16 @@ struct ProjectManager
 	LspProject default_project;
 	LspProject* active_project;
 	Allocator allocator;
+	<* Owns the stdlib files every project borrows. *>
+	AnalyzerContext* shared_files;
 }
 
 fn void ProjectManager.init(&self, Allocator allocator)
 {
 	self.allocator = allocator;
 	self.projects.init(allocator);
-	self.default_project.init(allocator);
+	self.shared_files = context::create(allocator);
+	self.default_project.init(allocator, self.shared_files);
 	self.active_project = null;
 }
 
@@ -31,6 +36,8 @@ fn void ProjectManager.free(&self)
 	};
 	self.projects.free();
 	self.default_project.free();
+	// Last: projects borrow its files.
+	if (self.shared_files) context::free(self.shared_files);
 	*self = {};
 }
 
@@ -98,7 +105,7 @@ fn void ProjectManager.add_workspace_folder(&self, WorkspaceFolder wf)
 		if (!self.projects.has_key(root_str))
 		{
 			LspProject* proj = alloc::new(self.allocator, LspProject);
-			proj.init(self.allocator);
+			proj.init(self.allocator, self.shared_files);
 			config::load(proj, wf, self.allocator);
 			self.projects.set(root_str, proj);
 			log::info("Registered project root: %s", root_str);
@@ -124,7 +131,7 @@ fn void ProjectManager.add_workspace_folder(&self, WorkspaceFolder wf)
 				if (!self.projects.has_key(sub_str))
 				{
 					LspProject* sub_proj_inst = alloc::new(self.allocator, LspProject);
-					sub_proj_inst.init(self.allocator);
+					sub_proj_inst.init(self.allocator, self.shared_files);
 
 					Uri sub_u = uri::from_file_path(tmem, sub_str);
 					WorkspaceFolder sub_wf = {
@@ -169,10 +176,50 @@ fn void ProjectManager.reload_config(&self, String root)
 	ProjectConfig conf = proj.config;
 	proj.config = {};
 	proj.free();
-	proj.init(self.allocator);
+	proj.init(self.allocator, self.shared_files);
 	proj.config = conf;
 	foreach (doc : open_docs) proj.open_file(doc, is_open: true);
 	if (was_initialized) proj.initial_process();
+}
+
+fn bool is_queued_path(FileInput* input, any path) @local => input.path == *anycast(path, String)!!;
+
+<*
+ After the editor closes the shared stdlib file `key`, makes every project that loaded it as a library
+ borrow the shared copy again, re-parsing that copy first when the file on disk changed, as by a save.
+*>
+fn void ProjectManager.reshare_file(&self, String key)
+{
+	SourceFile*? shared = self.shared_files.files.get(key);
+	if (catch shared) return;
+	String? disk = (String)file::load_temp(key);
+	if (catch disk) return;
+
+	List{LspProject*} borrowers;
+	borrowers.tinit();
+	self.@each_project(; LspProject* proj)
+	{
+		if (try lsp_file = proj.files.get(key))
+		{
+			bool own_source;
+			foreach (&group : proj.source_groups) own_source = own_source || proj.file_matches_patterns(key, group.patterns);
+			if (!own_source)
+			{
+				lsp_file.set_text(proj.allocator, "");
+				lsp_file.is_library = true;
+				lsp_file.is_open = false;
+				proj.process_queue.remove_using_test(&is_queued_path, &key);
+				if (try sf = proj.workspace.ctx.files.get(key)) source_file::free(proj.workspace.ctx, sf);
+				proj.workspace.clear_diagnostics_for_path(key);
+				borrowers.push(proj);
+			}
+		}
+	};
+
+	// No project borrows the old copy any more.
+	if (shared.content != disk) context::parse_and_register(self.shared_files, disk, key);
+	shared = self.shared_files.files.get(key)!!;
+	foreach (proj : borrowers) context::register_borrowed(proj.workspace.ctx, shared);
 }
 
 <*
@@ -249,7 +296,7 @@ fn LspProject* ProjectManager.get_or_create_project_for_path(&self, String file_
 		}
 
 		LspProject* new_proj = alloc::new(self.allocator, LspProject);
-		new_proj.init(self.allocator);
+		new_proj.init(self.allocator, self.shared_files);
 
 		Uri root_u = uri::from_file_path(tmem, enclosing_root);
 		WorkspaceFolder wf = {

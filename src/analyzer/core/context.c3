@@ -12,6 +12,7 @@ fn AnalyzerContext* create(Allocator alloc, Target target = {})
 	ctx.files.init(alloc);
 	ctx.files_by_node_id.init(alloc);
 	ctx.modules.init(alloc);
+	ctx.file_states.init(alloc);
 	if (target.arch == UNKNOWN)
 	{
 		target.arch = arch::current();
@@ -47,12 +48,60 @@ fn void free(AnalyzerContext* ctx)
 		mod::free(ctx, m);
 	}
 	ctx.modules.free();
+	ctx.file_states.free();
 
 	if (ctx.lookup) lookup::free(ctx, ctx.lookup);
 	if (ctx.registry) registry::free(ctx, ctx.registry);
 	alloc::free(ctx.allocator, ctx.features.ptr);
 
 	alloc::free(ctx.allocator, ctx);
+}
+
+<*
+ What `ctx` holds for `sf`, created empty on first use.
+*>
+fn FileState* file_state(AnalyzerContext* ctx, SourceFile* sf)
+{
+	if (try state = ctx.file_states.get_ref(sf.path)) return state;
+	ctx.file_states.set(sf.path, {});
+	FileState* state = ctx.file_states.get_ref(sf.path)!!;
+	state.registrations.init(ctx.allocator);
+	state.modules.init(ctx.allocator);
+	return state;
+}
+
+<*
+ Features enabled for `sf` in `ctx` in addition to the context's.
+*>
+fn String[] features_of(AnalyzerContext* ctx, SourceFile* sf)
+{
+	if (!sf) return {};
+	if (try state = ctx.file_states.get_ref(sf.path)) return state.features;
+	return {};
+}
+
+<*
+ Sets the features enabled for `sf` in `ctx` to a copy of `features`.
+*>
+fn void set_features(AnalyzerContext* ctx, SourceFile* sf, String[] features)
+{
+	FileState* state = file_state(ctx, sf);
+	alloc::free(ctx.allocator, state.features.ptr);
+	state.features = features.len ? alloc::clone_slice(ctx.allocator, features) : {};
+}
+
+<*
+ Adds `sf`, which another context parsed and owns, to `ctx`. Freeing it from `ctx` only removes it.
+*>
+fn void register_borrowed(AnalyzerContext* ctx, SourceFile* sf)
+{
+	ctx.files.set(sf.path, sf);
+	// Its nodes may be older than this context's files; `file_of` needs the list in node order.
+	sz at = ctx.files_by_node_id.len();
+	while (at > 0 && ctx.files_by_node_id[at - 1].min_node_id > sf.min_node_id) at--;
+	ctx.files_by_node_id.insert_at(at, sf);
+	file_state(ctx, sf).borrowed = true;
+	registry::register(ctx, sf);
 }
 
 <*

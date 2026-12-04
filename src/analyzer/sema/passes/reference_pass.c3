@@ -142,7 +142,7 @@ fn void check_featdef(AnalyzerContext* context, FeatdefDecl* fd) @local
 	}
 	Node*? value = fd.value.get();
 	if (catch value) return;
-	if (array::contains(context.current_source_file.features, name.text))
+	if (array::contains(context::features_of(context, context.current_source_file), name.text))
 	{
 		diagnostics::error(context, name.range, "'%s' is a derived feature (declared with '=') and cannot be set with '-D' or the project 'features'.", name.text);
 	}

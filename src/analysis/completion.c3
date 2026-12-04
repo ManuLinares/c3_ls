@@ -2979,7 +2979,7 @@ fn void provide_features(Context* ctx, List{CompletionItem}* items) @local
 				.insertText = name, .filterText = name, .sortText = string::tformat("0001_%s", name), .textEdit = replace_typed(ctx, name) });
 		}
 	};
-	foreach (name : ctx.sf.features)
+	foreach (name : context::features_of(ctx.ws.ctx, ctx.sf))
 	{
 		if (array::contains(offered.array_view(), name) || @ok(BuiltinFeature::lookup_field(name, name)) || !fuzzy_match(name, ctx.prefix)) continue;
 		offered.push(name);

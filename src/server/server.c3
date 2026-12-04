@@ -570,6 +570,7 @@ fn void? on_did_close(LspMessage* message, DidCloseParams* params)
 	LspProject* proj = get_project_for_raw_uri(params.document.uri);
 	proj.close_document(params.document.uri);
 	mirror_to_other_projects(proj, params.document.uri);
+	if (try u = uri::parse(tmem, params.document.uri)) project_manager.reshare_file(u.path);
 }
 
 <*
