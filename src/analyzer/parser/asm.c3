@@ -52,19 +52,16 @@ fn void parse_asm_attributes(ParseContext* ctx, bool before_block) @local
 	while (ctx.is(AT_IDENT))
 	{
 		Token t = ctx.current;
-		if (t.value == "@pure")
+		switch (AttributeKind::lookup_field(str, t.value) ?? AttributeKind.NONE)
 		{
-			if (pure) diagnostics::error(ctx.context, t.range, "'@pure' should only appear once.");
-			pure = true;
-		}
-		else if (t.value == "@align")
-		{
-			if (aligned) diagnostics::error(ctx.context, t.range, "'@align' should only appear once.");
-			aligned = true;
-		}
-		else
-		{
-			diagnostics::error(ctx.context, t.range, "Only '@pure' and '@align' attributes are allowed.");
+			case PURE:
+				if (pure) diagnostics::error(ctx.context, t.range, "'@pure' should only appear once.");
+				pure = true;
+			case ALIGN:
+				if (aligned) diagnostics::error(ctx.context, t.range, "'@align' should only appear once.");
+				aligned = true;
+			default:
+				diagnostics::error(ctx.context, t.range, "Only '@pure' and '@align' attributes are allowed.");
 		}
 		advance(ctx);
 		if (before_block && !ctx.is(AT_IDENT) && !ctx.is(LBRACE))
