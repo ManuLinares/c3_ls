@@ -141,6 +141,13 @@ struct AttrdefInfo
 	Node* node;
 }
 
+struct FeatureInfo
+{
+	FeatureInfo* next;
+	String mod;
+	Node* node;
+}
+
 enum RegistryMap
 {
 	TYPES,
@@ -148,6 +155,7 @@ enum RegistryMap
 	MACROS,
 	ATTRMACROS,
 	METHODS_BY_TYPE,
+	FEATURES,
 }
 
 struct Registration
@@ -164,6 +172,7 @@ struct Registry
 	HashMap{String, MacroInfo*} macros;
 	HashMap{String, AttrdefInfo*} attrmacros;
 	HashMap{String, MethodInfo*} methods_by_type;
+	HashMap{String, FeatureInfo*} features;
 }
 
 struct Scope

@@ -37,43 +37,128 @@ fn void push_feat_attributes(Node* owner, List{AttributeDecl*}* out) @local
 }
 
 <*
- Whether `feature` is in `features` or enabled for code in `caller`.
+ Whether `feature` is in `features`, enabled for code in `caller`, or on by
+ its `$featdef`: its default, or the value of its feature list when derived.
+ `resolving` holds the derived features being evaluated; a cycle never holds.
 *>
-fn bool has_feature(String[] features, SourceFile* caller, String feature)
+fn bool has_feature(AnalyzerContext* context, String[] features, SourceFile* caller, String feature, List{String}* resolving = null)
 {
-	return array::contains(features, feature) || (caller && array::contains(caller.features, feature));
+	if (array::contains(features, feature) || (caller && array::contains(caller.features, feature))) return true;
+	Node*? def = featdef_of(context, feature);
+	if (catch def) return false;
+	FeatdefDecl* fd = def.as(FeatdefDecl);
+	Node*? value = fd.value.get();
+	if (catch value) return fd.default_on;
+	List{String} chain;
+	if (!resolving)
+	{
+		chain.tinit();
+		resolving = &chain;
+	}
+	if (array::contains(resolving.array_view(), feature)) return false;
+	resolving.push(feature);
+	defer (void)resolving.pop();
+	return feature_list_holds(context, features, caller, value, resolving) ?? false;
 }
 
 faultdef NOT_A_FEATURE_LIST;
 
 <*
- Value of the feature list `expr` of a `@feat` or `$feat`, as c3c evaluates
- it: uppercase feature names without a path, combined with `&`, `|` and
- parentheses, and negated by any unary operator. Anything else is an error
- in c3c and NOT_A_FEATURE_LIST here.
+ The first `$featdef` of `name`; later ones must declare it the same way.
 *>
-fn bool? feature_list_holds(String[] features, SourceFile* caller, Node* expr)
+fn Node*? featdef_of(AnalyzerContext* context, String name)
+{
+	FeatureInfo* def = context.registry.features.get(name) ?? null;
+	if (!def) return NOT_FOUND~;
+	while (def.next) def = def.next;
+	return def.node;
+}
+
+<*
+ Whether `node` is in a feature list: the arguments of `@feat` or `$feat`,
+ or the value of a derived `$featdef`.
+*>
+fn bool in_feature_list(SourceFile* sf, Node* node)
+{
+	foreach_r (n : ancestors_of(sf, node))
+	{
+		switch (n.kind)
+		{
+			case CT_FEATURE_EXPR: return true;
+			case ATTRIBUTE_DECL: return n.as(AttributeDecl).attribute_kind == FEAT;
+			case FEATDEF_DECL: return n.as(FeatdefDecl).value.contains(node.range.start);
+			default: break;
+		}
+	}
+	return false;
+}
+
+<*
+ Whether `name` is a c3c built-in feature or declared with `$featdef`.
+*>
+fn bool is_declared_feature(AnalyzerContext* context, String name)
+{
+	return @ok(BuiltinFeature::lookup_field(name, name)) || context.registry.features.has_key(name);
+}
+
+<*
+ What evaluating a feature list reports, in the context's current file.
+ - `errors`: c3c's errors on what is no feature list
+ - `notes`: c3c's deprecation of names neither built in, set nor declared
+*>
+bitstruct FeatureReport : char
+{
+	bool errors;
+	bool notes;
+}
+
+<*
+ Value of the feature list `expr` of a `@feat` or `$feat`, as c3c evaluates
+ it: uppercase feature names without a path, combined with `&`, `|`, `!` and
+ parentheses. Anything else is an error in c3c, `report`ed as c3c does, and
+ NOT_A_FEATURE_LIST here.
+*>
+fn bool? feature_list_holds(AnalyzerContext* context, String[] features, SourceFile* caller, Node* expr, List{String}* resolving = null, FeatureReport report = {})
 {
 	if (!expr) return NOT_A_FEATURE_LIST~;
 	switch (expr.kind)
 	{
 		case IDENT_EXPR:
 			IdentExpr* ie = expr.as(IdentExpr);
-			if (@ok(ie.path_expr.get()) || !ie.ident.text.len || !ie.ident.text[0].is_upper() || !lexer::is_all_upper(ie.ident.text)) return NOT_A_FEATURE_LIST~;
-			return has_feature(features, caller, ie.ident.text);
+			String name = ie.ident.text;
+			if (!name.len || !name[0].is_upper() || !lexer::is_all_upper(name))
+			{
+				if (report.errors) diagnostics::error(context, expr.range, "A feature name was expected here, features are all uppercase, like 'FOO'.");
+				return NOT_A_FEATURE_LIST~;
+			}
+			if (@ok(ie.path_expr.get()))
+			{
+				if (report.errors) diagnostics::error(context, expr.range, "A feature name cannot have a path, did you want to use `@if` instead?");
+				return NOT_A_FEATURE_LIST~;
+			}
+			bool holds = has_feature(context, features, caller, name, resolving);
+			if (report.notes && !holds && !is_declared_feature(context, name))
+			{
+				diagnostics::diagnose(context, expr.range, NOTE, "This feature has not been defined, use $featdef to define it. Checking for a feature without defining it is deprecated.");
+			}
+			return holds;
 		case UNARY_EXPR:
-			return !feature_list_holds(features, caller, expr.as(UnaryExpr).expr)!;
+			UnaryExpr* ue = expr.as(UnaryExpr);
+			if (ue.operator != UNARYOP_NOT) break;
+			return !feature_list_holds(context, features, caller, ue.expr, resolving, report)!;
 		case BINARY_EXPR:
 			BinaryExpr* be = expr.as(BinaryExpr);
-			if (be.op != OP_BIT_AND && be.op != OP_BIT_OR) return NOT_A_FEATURE_LIST~;
-			bool left = feature_list_holds(features, caller, be.left)!;
-			bool right = feature_list_holds(features, caller, be.right)!;
+			if (be.op != OP_BIT_AND && be.op != OP_BIT_OR) break;
+			bool left = feature_list_holds(context, features, caller, be.left, resolving, report)!;
+			bool right = feature_list_holds(context, features, caller, be.right, resolving, report)!;
 			return be.op == OP_BIT_AND ? left && right : left || right;
 		case GROUP_EXPR:
-			return feature_list_holds(features, caller, expr.as(GroupExpr).inner);
+			return feature_list_holds(context, features, caller, expr.as(GroupExpr).inner, resolving, report);
 		default:
-			return NOT_A_FEATURE_LIST~;
+			break;
 	}
+	if (report.errors) diagnostics::error(context, expr.range, "One or more feature names were expected here, like '@feat(MY_FEATURE)'. Arbitrary expressions are only valid when using `@if`.");
+	return NOT_A_FEATURE_LIST~;
 }
 
 <*
@@ -81,11 +166,11 @@ fn bool? feature_list_holds(String[] features, SourceFile* caller, Node* expr)
  holds. Like c3c, the first list that holds decides, and an invalid list
  before it makes the whole attribute fail.
 *>
-fn bool any_feature_list_holds(String[] features, SourceFile* caller, NodeArray exprs)
+fn bool any_feature_list_holds(AnalyzerContext* context, String[] features, SourceFile* caller, NodeArray exprs, FeatureReport report = {})
 {
 	foreach (expr : exprs)
 	{
-		bool? holds = feature_list_holds(features, caller, expr);
+		bool? holds = feature_list_holds(context, features, caller, expr, null, report);
 		if (catch holds) return false;
 		if (holds) return true;
 	}
@@ -104,7 +189,7 @@ fn bool feat_enabled_with(AnalyzerContext* context, String[] features, SourceFil
 	feat_attributes(context, decl, &attrs);
 	foreach (attr : attrs)
 	{
-		if (!any_feature_list_holds(features, caller, attr.exprs)) return false;
+		if (!any_feature_list_holds(context, features, caller, attr.exprs)) return false;
 	}
 	return true;
 }
@@ -114,25 +199,30 @@ fn bool feat_enabled_with(AnalyzerContext* context, String[] features, SourceFil
 *>
 fn bool feat_enabled(AnalyzerContext* context, SourceFile* caller, Node* decl) => feat_enabled_with(context, context.features, caller, decl);
 
+struct FeatureName
+{
+	IdentExpr* ident;
+	bool negated;
+}
+
 <*
- Features named without negation in the `@feat` feature list `expr`, added to `out`.
+ Names in the feature list `expr`, each with whether it is negated, added to `out`.
 *>
-fn void positive_features(Node* expr, bool negated, List{String}* out)
+fn void feature_names(Node* expr, List{FeatureName}* out, bool negated = false)
 {
 	if (!expr) return;
 	switch (expr.kind)
 	{
 		case IDENT_EXPR:
-			Ident* ident = expr.as(IdentExpr).ident;
-			if (ident && !negated) out.push(ident.text);
+			IdentExpr* ie = expr.as(IdentExpr);
+			if (ie.ident) out.push({ ie, negated });
 		case UNARY_EXPR:
-			UnaryExpr* ue = expr.as(UnaryExpr);
-			positive_features(ue.expr, !negated, out);
+			feature_names(expr.as(UnaryExpr).expr, out, !negated);
 		case BINARY_EXPR:
-			positive_features(expr.as(BinaryExpr).left, negated, out);
-			positive_features(expr.as(BinaryExpr).right, negated, out);
+			feature_names(expr.as(BinaryExpr).left, out, negated);
+			feature_names(expr.as(BinaryExpr).right, out, negated);
 		case GROUP_EXPR:
-			positive_features(expr.as(GroupExpr).inner, negated, out);
+			feature_names(expr.as(GroupExpr).inner, out, negated);
 		default:
 			break;
 	}
@@ -177,7 +267,7 @@ fn bool code_holds(AnalyzerContext* context, String[] features, SourceFile* sf, 
 	if (!feat_enabled_with(context, features, sf, code)) return false;
 	foreach (branch : branches)
 	{
-		if (!any_feature_list_holds(features, sf, branch.expr_list)) return false;
+		if (!any_feature_list_holds(context, features, sf, branch.expr_list)) return false;
 	}
 	return true;
 }
@@ -214,14 +304,16 @@ fn String[][] platform_feature_sets(AnalyzerContext* context, SourceFile* sf, Lo
 	List{AttributeDecl*} attrs;
 	attrs.tinit();
 	feat_attributes(context, code, &attrs);
-	List{String} named;
+	List{FeatureName} named;
 	named.tinit();
-	foreach (attr : attrs) foreach (expr : attr.exprs) positive_features(expr, false, &named);
-	foreach (branch : branches) foreach (expr : branch.expr_list) positive_features(expr, false, &named);
+	foreach (attr : attrs) foreach (expr : attr.exprs) feature_names(expr, &named);
+	foreach (branch : branches) foreach (expr : branch.expr_list) feature_names(expr, &named);
 	List{String} custom;
 	custom.tinit();
-	foreach (f : named)
+	foreach (n : named)
 	{
+		if (n.negated) continue;
+		String f = n.ident.ident.text;
 		bool defined;
 		foreach (t : arch::C3C_TARGETS) defined = defined || array::contains(t.features, f);
 		if (!defined && !array::contains(custom.array_view(), f)) custom.push(f);

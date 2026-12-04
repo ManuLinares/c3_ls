@@ -50,6 +50,7 @@ fn bool is_token_start_of_decl(TokenKind kind)
 		case CT_ERROR:
 		case CT_INCLUDE:
 		case CT_EXEC:
+		case CT_FEATDEF:
 		case EXTERN:
 		case TLOCAL:
 		case INLINE:
@@ -90,6 +91,7 @@ fn bool is_token_start_of_stmt(TokenKind kind)
 		case TLOCAL:
 		case ASSERT:
 		case CT_EXPAND:
+		case CT_FEATDEF:
 		case ASM:
 			return true;
 		default:
@@ -571,6 +573,8 @@ fn Node* parse_top_level_statement(ParseContext* ctx)
 			), null);
 		case CT_EXPAND:
 			node = parse_expand_decl(scope);
+		case CT_FEATDEF:
+			node = parse_featdef_decl(scope);
 		case CT_ASSERT:
 			Range start = ctx.peek(0).range;
 			Node* stmt = parse_ct_assert_stmt(scope);
@@ -638,6 +642,8 @@ fn bool attach_contract(ParseContext* ctx, Node* node, Node* contract)
 		case ALIAS_DECL:
 			AliasDecl* ad = node.as(AliasDecl);
 			ad.contract.set(contract);
+		case FEATDEF_DECL:
+			node.as(FeatdefDecl).contract.set(contract);
 		case TYPEDEF_DECL:
 			TypedefDecl* td = node.as(TypedefDecl);
 			td.contract.set(contract);

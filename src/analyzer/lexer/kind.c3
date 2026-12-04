@@ -312,6 +312,8 @@ enum TokenKind : char (TokenTraits traits)
 	CT_EXPAND             { {} },
 	<* $feature *>
 	CT_FEATURE            { {} },
+	<* $featdef *>
+	CT_FEATDEF            { {} },
 	<* $for *>
 	CT_FOR                { {} },
 	<* $foreach *>

@@ -346,6 +346,35 @@ fn void bitstruct_member_attributes_parse()
 	}
 }
 
+fn void featdef_declarations_parse()
+{
+	String source_code = `module hello;
+		$featdef PLAIN;
+		$featdef ON default true;
+		$featdef OFF default false;
+		<* Both on *>
+		$featdef BOTH = ON & !OFF;
+	`;
+
+	AnalyzerContext* context = context::create(tmem);
+	test::eq(context::process(context, source_code, "test"), true);
+	Module* mod = context.modules.get("hello")!!;
+
+	String[] names = { "PLAIN", "ON", "OFF", "BOTH" };
+	bool[] defaults = { false, true, false, false };
+	foreach (i, name : names)
+	{
+		FeatdefDecl* fd = mod.nodes[i + 1].as(FeatdefDecl);
+		test::eq(fd.flags.has_error, false);
+		test::eq(fd.name.text(), name);
+		test::eq(fd.default_on, defaults[i]);
+		test::eq(@ok(fd.value.get()), i == 3);
+	}
+	FeatdefDecl* both = mod.nodes[4].as(FeatdefDecl);
+	test::eq(both.contract.get()!!.kind, NodeKind.CONTRACT_DECL);
+	test::eq(both.value.get()!!.kind, NodeKind.BINARY_EXPR);
+}
+
 fn void function_pointer_types_are_alias_only()
 {
 	String source_code = `module hello;

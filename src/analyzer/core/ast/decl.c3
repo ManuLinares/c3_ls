@@ -3,7 +3,7 @@ module analyzer::core::ast;
 import analyzer::lexer, analyzer::core::constants;
 
 <*
- Start of every declaration that takes attributes; see `NodeKind.has_decl_header`.
+ Shared start of declarations, holding the name, generics and attributes of those that have them; see `NodeKind.has_decl_header`.
  - `generics`: generic_decl | null
 *>
 struct DeclHeader
@@ -201,6 +201,18 @@ struct AttrdefDecl
 	inline DeclHeader header;
 	NodeArray params;
 	NodeArray defined_attributes;
+}
+
+<*
+ `$featdef NAME;`, `$featdef NAME default true;` or `$featdef NAME = A & !B;`.
+ - `value`: the feature expression of a derived feature, or null
+*>
+struct FeatdefDecl
+{
+	inline DeclHeader header;
+	NullableNode contract;
+	NullableNode value;
+	bool default_on;
 }
 
 struct CtAssertDecl

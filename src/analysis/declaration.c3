@@ -107,6 +107,7 @@ fn String module_name(AnalyzerContext* ctx, Node* node) @local
 		case TYPE_EXPR:
 		case TRY_EXPR:
 		case CATCH_EXPR:
+		case FEATDEF_DECL:
 			return "";
 		case VAR_DECL:
 			VarDeclKind kind = node.as(VarDecl).var_kind;

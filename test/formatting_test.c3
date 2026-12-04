@@ -193,3 +193,19 @@ fn void test_format_keeps_unexpected_characters()
 	String fmt_text = edits.len ? edits[0].newText : unformatted;
 	assert(fmt_text.contains("\tint i = 1 § 2;\n\tint j = 1§2;\n"), "%s", fmt_text);
 }
+
+fn void test_format_featdef_keeps_its_name_apart()
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+
+	Uri doc_uri = uri::from_file_path(mem, "/virtual/fmt.c3");
+	defer doc_uri.free();
+	String source = "module app;\n$featdef  A ;\n$featdef B default true;\n$featdef C = A&!B;\n";
+	proj.workspace.process_file("/virtual/fmt.c3", source);
+
+	FormattingOptions options = { .tab_size = 4, .insert_spaces = false, .insert_final_newline = true };
+	TextEdit[] edits = formatting::format_document(&proj, doc_uri, options)!!;
+	test::eq(formatting::apply_text_edits(tmem, source, edits), "module app;\n$featdef A;\n$featdef B default true;\n$featdef C = A & !B;\n");
+}

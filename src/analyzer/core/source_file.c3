@@ -106,6 +106,7 @@ fn void unregister_source_file(AnalyzerContext* context, SourceFile* sf)
 				case MACROS: @drop_entries_of(reg.macros, r.key, sf);
 				case ATTRMACROS: @drop_entries_of(reg.attrmacros, r.key, sf);
 				case METHODS_BY_TYPE: @drop_entries_of(reg.methods_by_type, r.key, sf);
+				case FEATURES: @drop_entries_of(reg.features, r.key, sf);
 			}
 		}
 	}

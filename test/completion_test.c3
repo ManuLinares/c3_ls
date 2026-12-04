@@ -3061,3 +3061,29 @@ fn void test_import_attribute_completion_excludes_private()
 	}
 	assert(has_public && has_norecurse);
 }
+
+fn void test_feature_lists_complete_feature_names()
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+
+	String source = "module t;\n<* Mine *>\n$featdef MY_FEAT;\nconst MY_CONST = 1;\nfn void my_fn() {}\nfn void f() @feat(MY_) {}\nfn void main() { $if $feat(!LIN): $endif }\n$featdef DER = MY_;\n";
+	Uri doc_uri = uri::from_file_path(mem, "/virtual/feat_comp.c3");
+	defer doc_uri.free();
+	proj.workspace.process_file("/virtual/feat_comp.c3", source);
+
+	LspPosition[] positions = { { 5, 21 }, { 6, 31 }, { 7, 18 } };
+	String[] wanted = { "MY_FEAT", "LINUX", "MY_FEAT" };
+	foreach (i, pos : positions)
+	{
+		CompletionItem[] items = completion::resolve(&proj, doc_uri, pos)!!;
+		bool found;
+		foreach (item : items)
+		{
+			assert(item.label != "MY_CONST" && item.label != "my_fn" && item.label != "main", "%s offered at %d", item.label, i);
+			found = found || item.label == wanted[i];
+		}
+		assert(found, "%s missing at %d", wanted[i], i);
+	}
+}

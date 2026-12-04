@@ -2922,6 +2922,79 @@ fn int ranked_before(CompletionItem* a, CompletionItem* b) @local
 	return order ? order : a.data.compare_to(b.data);
 }
 
+<*
+ Whether the cursor is in a feature list: in the parentheses of `@feat(` or
+ `$feat(`, or after `$featdef NAME =`. Read from the tokens, which a list
+ being typed leaves incomplete.
+*>
+fn bool in_feature_list(Context* ctx) @local
+{
+	if (!ctx.sf.lexer) return false;
+	Token[] tokens = ctx.sf.lexer.tokens.array_view();
+	int depth;
+	for (sz i = utils::tokens_before(ctx.sf, ctx.offset); i > 0; i--)
+	{
+		switch (tokens[i - 1].kind)
+		{
+			case CONST_IDENT:
+			case IDENT:
+			case TYPE_IDENT:
+			case BANG:
+			case AMP:
+			case BIT_OR:
+			case COMMA:
+				continue;
+			case RPAREN:
+				depth++;
+			case LPAREN:
+				if (depth-- > 0) continue;
+				if (i < 2) return false;
+				Token before = tokens[i - 2];
+				return before.kind == CT_FEATURE || (before.kind == AT_IDENT && (AttributeKind::lookup_field(str, before.value) ?? AttributeKind.NONE) == FEAT);
+			case EQ:
+				return depth == 0 && i >= 3 && tokens[i - 2].kind == CONST_IDENT && tokens[i - 3].kind == CT_FEATDEF;
+			default:
+				return false;
+		}
+	}
+	return false;
+}
+
+<*
+ Feature names: those declared with `$featdef`, those set for the build, then c3c's built-in ones.
+*>
+fn void provide_features(Context* ctx, List{CompletionItem}* items) @local
+{
+	AnalyzerContext* actx = ctx.ws.ctx;
+	List{String} offered;
+	offered.tinit();
+	actx.registry.features.@each(; name, info)
+	{
+		if (fuzzy_match(name, ctx.prefix))
+		{
+			Node* node = query::featdef_of(actx, name) ?? info.node;
+			offered.push(name);
+			items.push({ .label = name, .kind = CONSTANT, .detail = declaration::signature(actx, node, name, true),
+				.documentation = { .kind = MARKDOWN, .value = declaration::docs(node) },
+				.insertText = name, .filterText = name, .sortText = string::tformat("0001_%s", name), .textEdit = replace_typed(ctx, name) });
+		}
+	};
+	foreach (name : ctx.sf.features)
+	{
+		if (array::contains(offered.array_view(), name) || @ok(BuiltinFeature::lookup_field(name, name)) || !fuzzy_match(name, ctx.prefix)) continue;
+		offered.push(name);
+		items.push({ .label = name, .kind = CONSTANT, .detail = "set for the build",
+			.insertText = name, .filterText = name, .sortText = string::tformat("0001_%s", name), .textEdit = replace_typed(ctx, name) });
+	}
+	foreach (feature : BuiltinFeature::values)
+	{
+		String name = feature.name;
+		if (!fuzzy_match(name, ctx.prefix)) continue;
+		items.push({ .label = name, .kind = CONSTANT, .detail = "built-in feature", .documentation = { .kind = MARKDOWN, .value = feature.doc },
+			.insertText = name, .filterText = name, .sortText = string::tformat("0002_%s", name), .textEdit = replace_typed(ctx, name) });
+	}
+}
+
 fn CompletionItem[]? collect(LspProject* project, Uri uri, LspPosition pos, CompletionContext context) @local
 {
 	List{CompletionItem} items;
@@ -3022,6 +3095,12 @@ fn CompletionItem[]? collect(LspProject* project, Uri uri, LspPosition pos, Comp
 			items.push({ .label = label, .kind = CONSTANT, .detail = "compiler builtin constant", .documentation = { .kind = MARKDOWN, .value = c.doc },
 				.insertText = label, .filterText = label, .sortText = string::tformat("0001_%s", c.name), .textEdit = replace_typed(&ctx, label) });
 		}
+		return items.array_view();
+	}
+
+	if (in_feature_list(&ctx))
+	{
+		provide_features(&ctx, &items);
 		return items.array_view();
 	}
 

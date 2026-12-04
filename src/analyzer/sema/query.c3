@@ -3036,6 +3036,9 @@ fn Node*? resolve_symbol_at(AnalyzerContext* context, SourceFile* sf, Location l
 			if (cursor::decl_name(target_node).range.contains(loc) ?? false) return target_node;
 	}
 
+	// Features are global and apart from other names.
+	if (target_node.kind == IDENT_EXPR && in_feature_list(sf, target_node)) return featdef_of(context, target_node.as(IdentExpr).ident.text);
+
 	if (try label = label_of(target_node) && label.range.touches(loc)) return target_node;
 	if (try label = jump_label(target_node) && label.range.touches(loc))
 	{

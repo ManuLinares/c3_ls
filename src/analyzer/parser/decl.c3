@@ -1562,6 +1562,46 @@ fn Node* parse_enum_constdef_decl(ContextScope scope) => @pool()
 }
 
 <*
+ featdef_decl ::= '$featdef' CONST_IDENT ('=' expr | 'default' ('true' | 'false'))? ';'
+ @require scope.ctx.current.kind == CT_FEATDEF
+*>
+fn Node* parse_featdef_decl(ContextScope scope)
+{
+	ParseContext* ctx = scope.ctx;
+	FeatdefDecl* node = ctx.ast.alloc_node(FeatdefDecl, ctx.current.range);
+	defer node.range.end = ctx.peek(-1).range.end;
+	advance(ctx);
+	if (!ctx.is(CONST_IDENT))
+	{
+		diagnostics::error(ctx.context, ctx.current.range, "Expected a feature name, like '$featdef MY_FEATURE;'.");
+		node.flags.has_error = true;
+		synchronize(ctx, DECLARATION);
+		return node;
+	}
+	node.name.set(ctx.ident(ctx.current));
+	advance(ctx);
+	if (consume(ctx, EQ))
+	{
+		node.value.set(parse_expr(scope));
+	}
+	else if (consume(ctx, DEFAULT))
+	{
+		if (ctx.is(TRUE) || ctx.is(FALSE))
+		{
+			node.default_on = ctx.is(TRUE);
+			advance(ctx);
+		}
+		else
+		{
+			diagnostics::error(ctx.context, ctx.current.range, "Expected 'true' or 'false' after 'default'.");
+			node.flags.has_error = true;
+		}
+	}
+	expect(ctx, node, EOS);
+	return node;
+}
+
+<*
  decl_tail ::= generic_decl? attributes?
  Read after the name and signature of every global declaration.
 *>

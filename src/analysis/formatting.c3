@@ -95,6 +95,7 @@ fn bool is_word_token(TokenKind k)
 		case CT_TYPEFROM:
 		case CT_VAARG:
 		case CT_FEATURE:
+		case CT_FEATDEF:
 		case STRING_LITERAL:
 		case CHAR_LITERAL:
 		case BYTES_LITERAL:
@@ -1216,7 +1217,8 @@ bool single_line = false
 			}
 		}
 
-		if (tok.kind == CASE || tok.kind == DEFAULT || tok.kind == CT_CASE || tok.kind == CT_DEFAULT)
+		// `default` right after a name is the default of `$featdef NAME default true`.
+		if (tok.kind == CASE || (tok.kind == DEFAULT && ctx.prev_kind != CONST_IDENT) || tok.kind == CT_CASE || tok.kind == CT_DEFAULT)
 		{
 			if (ctx.in_case_body)
 			{

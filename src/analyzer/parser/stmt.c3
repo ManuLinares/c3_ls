@@ -56,6 +56,12 @@ fn Node* parse_stmt(ContextScope scope)
 			return parse_ct_error_stmt(scope);
 		case CT_ECHO:
 			return parse_ct_echo_stmt(scope);
+		case CT_FEATDEF:
+			diagnostics::error(ctx.context, ctx.current.range, "$featdef is only valid at the top level.");
+			Node* misplaced = ctx.ast.error(ctx.current.range);
+			skip_until(ctx, { EOS, RBRACE });
+			consume(ctx, EOS);
+			return misplaced;
 		case VAR:
 			return parse_var_decl(scope.with_flags(
 			{

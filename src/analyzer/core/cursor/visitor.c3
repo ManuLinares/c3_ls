@@ -221,6 +221,8 @@ fn void? visit_decls(Node* node, Walk* w) @private
 				w.all(ad.defined_attributes)!;
 				break;
 			}
+		case FEATDEF_DECL:
+			w.opt(node.as(FeatdefDecl).value)!;
 		case CT_ASSERT_DECL:
 			{
 				CtAssertDecl* ca = node.as(CtAssertDecl);

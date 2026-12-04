@@ -12,6 +12,7 @@ fn Registry* create(Allocator alloc)
 	registry.macros.init(&registry.arena);
 	registry.attrmacros.init(&registry.arena);
 	registry.methods_by_type.init(&registry.arena);
+	registry.features.init(&registry.arena);
 
 	return registry;
 }
@@ -78,6 +79,9 @@ fn void register_and_dispatch(AnalyzerContext* context, SourceFile* sf, Module* 
 			register_macro(context, sf, mod, node);
 		case ATTRDEF_DECL:
 			register_attrdef(context, sf, mod, node);
+		case FEATDEF_DECL:
+			// Features are global, not members of a module.
+			if (try name = cursor::decl_name(node)) @index(context.registry.features, FEATURES, FeatureInfo, context, sf, mod, node, name.text);
 		default:
 			break;
 	}
@@ -91,12 +95,21 @@ macro String @register(#map, RegistryMap $map, $Info, AnalyzerContext* context, 
 {
 	Ident*? name = cursor::decl_name(node);
 	if (catch name) return "";
-	String qname = string::format(&context.registry.arena, "%s::%s", mod.name, name.text);
+	return @index(#map, $map, $Info, context, sf, mod, node, string::tformat("%s::%s", mod.name, name.text));
+}
+
+<*
+ Adds `node` of `mod` to the front of the `key` list in `#map`, which is `$map`.
+ @return "The registry's copy of `key`"
+*>
+macro String @index(#map, RegistryMap $map, $Info, AnalyzerContext* context, SourceFile* sf, Module* mod, Node* node, String key) @local
+{
+	String owned_key = key.copy(&context.registry.arena);
 	$Info* info = alloc::new(&context.registry.arena, $Info);
-	*info = { .next = #map.get(qname) ?? null, .mod = mod.name, .node = node };
-	#map.set(qname, info);
-	sf.registrations.push({ $map, qname });
-	return qname;
+	*info = { .next = #map.get(owned_key) ?? null, .mod = mod.name, .node = node };
+	#map.set(owned_key, info);
+	sf.registrations.push({ $map, owned_key });
+	return owned_key;
 }
 
 fn void register_type(AnalyzerContext* context, SourceFile* sf, Module* mod, Node* node)
@@ -143,11 +156,7 @@ fn void register_method(AnalyzerContext* context, SourceFile* sf, Module* mod, N
 
 fn void index_method(AnalyzerContext* context, SourceFile* sf, Module* mod, Node* node, String key) @local
 {
-	MethodInfo* info = alloc::new(&context.registry.arena, MethodInfo);
-	*info = { .next = context.registry.methods_by_type.get(key) ?? null, .mod = mod.name, .node = node };
-	String owned_key = key.copy(&context.registry.arena);
-	context.registry.methods_by_type.set(owned_key, info);
-	sf.registrations.push({ METHODS_BY_TYPE, owned_key });
+	@index(context.registry.methods_by_type, METHODS_BY_TYPE, MethodInfo, context, sf, mod, node, key);
 }
 
 fn void register_attrdef(AnalyzerContext* context, SourceFile* sf, Module* mod, Node* node)

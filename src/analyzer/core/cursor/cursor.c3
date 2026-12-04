@@ -390,6 +390,7 @@ fn Node*? contract(Node* node)
 		case ENUM_DECL: contract = node.as(EnumDecl).contract;
 		case ALIAS_DECL: contract = node.as(AliasDecl).contract;
 		case TYPEDEF_DECL: contract = node.as(TypedefDecl).contract;
+		case FEATDEF_DECL: contract = node.as(FeatdefDecl).contract;
 		default: return NOT_FOUND~;
 	}
 	return contract.get();

@@ -190,6 +190,12 @@ fn String? code_hover(LspProject* project, SourceFile* sf, Location loc) @local
 		return doc.len ? string::tformat("```c3\n%s\n```\n\n%s", label, doc) : string::tformat("```c3\n%s\n```", label);
 	}
 
+	if (try target_node && target_node.kind == IDENT_EXPR && query::in_feature_list(sf, target_node))
+	{
+		String feature = target_node.as(IdentExpr).ident.text;
+		if (try known = BuiltinFeature::lookup_field(name, feature)) return string::tformat("```c3\n%s\n```\n\n%s", feature, known.doc);
+	}
+
 	if (try t = suffix_type_at(sf, loc))
 	{
 		String full = cursor::spelling(t, tmem);
