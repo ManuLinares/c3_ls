@@ -681,20 +681,30 @@ fn void? on_document_symbol(LspMessage* message, DocumentSymbolParams* params)
 
 fn void? on_workspace_symbol(LspMessage* message, WorkspaceSymbolParams* params)
 {
+	respond{SymbolInformation[]}(message, workspace_symbols(params.query));
+}
+
+<*
+ Symbols matching `query` across every project. A file several projects load, as a stdlib file, is listed once.
+*>
+fn SymbolInformation[] workspace_symbols(String query)
+{
 	List{SymbolInformation} all_syms;
 	all_syms.tinit();
-	if (try syms = symbols::query_workspace_symbols(&project_manager.default_project, params.query))
+	HashSet{String} seen;
+	seen.tinit();
+	project_manager.@each_project(; LspProject* proj)
 	{
-		all_syms.push_all(syms);
-	}
-	project_manager.projects.@each(; root, proj)
-	{
-		if (try syms = symbols::query_workspace_symbols(proj, params.query))
+		if (try syms = symbols::query_workspace_symbols(proj, query))
 		{
-			all_syms.push_all(syms);
+			foreach (s : syms)
+			{
+				LspPosition start = s.location.range.start;
+				if (seen.add(string::tformat("%s|%s|%d|%d", s.name, s.location.uri, start.line, start.character))) all_syms.push(s);
+			}
 		}
 	};
-	respond{SymbolInformation[]}(message, all_syms.to_tarray());
+	return all_syms.to_tarray();
 }
 
 fn void? on_inlay_hint(LspMessage* message, InlayHintParams* params)
