@@ -45,10 +45,6 @@ struct ProjectConfig
 
 fn void ProjectConfig.free(&self, Allocator allocator) => object::recursively_free{ProjectConfig}(allocator, self);
 
-<*
- The top level of project.json5 / project.json. Targets are an object keyed by name, which json::unmarshal cannot decode
- into a map, so each one is decoded from its Object*.
-*>
 struct ProjectFile @local
 {
 	String[] sources;
@@ -56,7 +52,7 @@ struct ProjectFile @local
 	String[] dependency_search_paths @Json("dependency-search-paths");
 	String[] dependencies;
 	String[] features;
-	Object* targets;
+	HashMap{String, TargetConfig} targets;
 }
 
 struct ManifestConfig
@@ -136,24 +132,9 @@ fn void load(LspProject* lsp_project, WorkspaceFolder wf, Allocator allocator)
 			.dependency_search_paths = file.dependency_search_paths,
 			.dependencies = file.dependencies,
 			.features = file.features,
+			.targets = file.targets,
 		};
-		file = { .targets = file.targets };
-		conf.targets.init(allocator);
-		if (file.targets && file.targets.is_map())
-		{
-			file.targets.@each_entry(; target_name, target_val)
-			{
-				TargetConfig? target = json::unmarshal(allocator, json::marshal(tmem, target_val), TargetConfig);
-				if (catch err = target)
-				{
-					log::error("Failed to parse target '%s' in %s (%s)", target_name, filename, err);
-				}
-				else
-				{
-					conf.targets[target_name] = target;
-				}
-			};
-		}
+		file = {};
 	}
 
 	conf.root_path = root_path.copy(allocator);
