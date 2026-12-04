@@ -137,3 +137,91 @@ fn void generic_params_rejected_on_methods_and_faults() @test
 		test::eq(errs[0].range.start, names[i]);
 	}
 }
+
+fn void simd_attribute_after_vector_type() @test
+{
+	String src = "module t;\nconst N = 16;\nfn bool[<N>] @simd get() => {};\nstruct Vecs { int[<4>] v; int[<4>] @simd s; }\nfn void main()\n{\n\tbool[<N>] @simd b = get();\n\tVecs v;\n}\n";
+	Diag[] errs = diag_capture::errors_for(src);
+	assert(errs.len == 0, "%s", errs.len ? errs[0].message : "");
+}
+
+fn void only_simd_attribute_after_vector_type() @test
+{
+	String[] sources = {
+		"module t;\nmacro int[<4>] @foo() => {};\n",
+		"module t;\nfn void main() { int[<4>] @align x; }\n",
+		"module t;\nfn void main() { int[<*>] @simd x = { 1, 2 }; }\n",
+	};
+	String[] messages = {
+		"Only '@simd' is a valid attribute, found '@foo'.",
+		"Only '@simd' is a valid attribute, found '@align'.",
+		"The '@simd' attribute cannot be used on an inferred vector type.",
+	};
+	Location[] starts = { { 1, 15 }, { 1, 26 }, { 1, 26 } };
+	foreach (i, src : sources)
+	{
+		Diag[] errs = diag_capture::errors_for(src);
+		assert(errs.len >= 1, "%s: no errors", src);
+		test::eq(errs[0].message, messages[i]);
+		test::eq(errs[0].range.start, starts[i]);
+	}
+}
+
+fn void bitstruct_member_attributes_after_name_and_range() @test
+{
+	String src = "module t;\nbitstruct Flags : int\n{\n\tbool a @tag(\"foo\", \"a\");\n\tbool b;\n}\nmacro first_bit() => 3;\nmacro last_bit() => 4;\nbitstruct Bar : int\n{\n\tint a : 0..2 @tag(\"foo\", \"a\");\n\tint b : first_bit()..(last_bit()) @tag(\"foo\", \"b\");\n\tbool c : 5 @tag(\"foo\", \"c\");\n}\nfn void main()\n{\n\tString s = $reflect(Bar.b).get_tag(\"foo\");\n\tString t = $reflect(Flags.a).get_tag(\"foo\");\n}\n";
+	Diag[] errs = diag_capture::errors_for(src);
+	assert(errs.len == 0, "%s", errs.len ? errs[0].message : "");
+}
+
+fn void asm_attributes_accepted() @test
+{
+	String src = "module t;\nfn void main()\n{\n\tasm @align { nop; }\n\tasm @pure { nop; }\n\tasm @pure @align { nop; }\n\tasm(\"nop\") @align;\n\tasm(\"nop\") @pure @align;\n\tasm(\"nop\");\n}\n";
+	Diag[] errs = diag_capture::errors_for(src);
+	assert(errs.len == 0, "%s", errs.len ? errs[0].message : "");
+}
+
+fn void asm_attributes_rejected_like_c3c() @test
+{
+	String[] sources = {
+		"module t;\nfn void main() { asm @foo { nop; } }\n",
+		"module t;\nfn void main() { asm(\"nop\") @pure @pure; }\n",
+		"module t;\nfn void main() { asm @pure (\"nop\"); }\n",
+		"module t;\nfn void main() { asm(\"nop\") @inline; }\n",
+	};
+	String[] messages = {
+		"Only '@pure' and '@align' attributes are allowed.",
+		"'@pure' should only appear once.",
+		"Expected '{' after the attribute.",
+		"Only '@pure' and '@align' attributes are allowed.",
+	};
+	Location[] starts = { { 1, 21 }, { 1, 34 }, { 1, 27 }, { 1, 28 } };
+	foreach (i, src : sources)
+	{
+		Diag[] errs = diag_capture::errors_for(src);
+		assert(errs.len >= 1, "%s: no errors", src);
+		test::eq(errs[0].message, messages[i]);
+		test::eq(errs[0].range.start, starts[i]);
+	}
+}
+
+fn void foreach_variable_type_with_module_path() @test
+{
+	String src = "module t;\nimport foo;\nfn void main()\n{\n\tfoo::Foo[2] list = { (foo::Foo)1, (foo::Foo)2 };\n\tforeach (foo::Foo f : list) {}\n\tforeach (i, foo::Foo f : list) {}\n\tforeach (foo::Foo* &f : list) {}\n}\nmodule foo;\ntypedef Foo = int;\n";
+	Diag[] errs = diag_capture::errors_for(src);
+	assert(errs.len == 0, "%s", errs.len ? errs[0].message : "");
+}
+
+fn void named_arguments_with_every_parameter_name_kind() @test
+{
+	String src = "module t;\nmacro @named($bar, $Type, #expr, value)\n{\n\t$Type a = $bar;\n\treturn a + #expr + value;\n}\nfn void main()\n{\n\tint x = @named($bar: 167, $Type: int, #expr: 2, value: 3);\n}\n";
+	Diag[] errs = diag_capture::errors_for(src);
+	assert(errs.len == 0, "%s", errs.len ? errs[0].message : "");
+}
+
+fn void lambda_with_generic_return_type() @test
+{
+	String src = "module t;\nimport gen;\nstruct Box <Type> { Type v; }\nfn void main()\n{\n\tvar a = fn gen::Aa{float}() => {};\n\tvar b = fn Box{int}(int x) => { x };\n\ta();\n\tb(1);\n}\nmodule gen <Ba>;\nstruct Aa { Ba x; }\n";
+	Diag[] errs = diag_capture::errors_for(src);
+	assert(errs.len == 0, "%s", errs.len ? errs[0].message : "");
+}

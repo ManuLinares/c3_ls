@@ -486,6 +486,7 @@ fn void? visit_exprs(Node* node, Walk* w) @private
 					{
 						w.node(te.array.base)!;
 						w.opt(te.array.len_expr)!;
+						w.opt(te.array.simd)!;
 						break;
 					}
 				case TYPE_GENERIC:

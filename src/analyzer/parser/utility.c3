@@ -88,6 +88,7 @@ fn bool starts_declaration(ParseContext* ctx)
 				i = skip_group(ctx, i, LBRACKET, RBRACKET);
 			case LVEC:
 				i = skip_group(ctx, i, LVEC, RVEC);
+				if (ctx.peek(i).kind == AT_IDENT) i++;
 			case LBRACE:
 				i = skip_group(ctx, i, LBRACE, RBRACE);
 			case IDENT:

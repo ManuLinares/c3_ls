@@ -268,9 +268,10 @@ fn void typedef_declarations_parse()
 
 	TypedefDecl* float4 = mod.nodes[6].as(TypedefDecl);
 	test::eq(float4.name.text(), "Float4");
-	test::eq(float4.attributes.len, 1);
+	test::eq(float4.attributes.len, 0);
 	TypeExpr* float4_base = float4.base_type.get()!!.as(TypeExpr);
 	test::eq(float4_base.type_kind, TypeExprKind.TYPE_VECTOR);
+	test::eq(float4_base.array.simd.get()!!.as(AttributeDecl).attribute_kind, AttributeKind.SIMD);
 	test::eq(float4_base.array.len_expr.get()!!.kind, NodeKind.LITERAL_EXPR);
 
 	TypedefDecl* enum_set = mod.nodes[7].as(TypedefDecl);
@@ -318,6 +319,30 @@ fn void generic_typedef_with_interfaces_parse()
 		test::eq(generics.params.len, 1);
 		test::eq(generics.params[0].as(TypeExpr).unresolved.name.text(), "Type");
 		test::eq(td.base_type.get()!!.kind, NodeKind.TYPE_EXPR);
+	}
+}
+
+fn void bitstruct_member_attributes_parse()
+{
+	String source_code = `module hello;
+		bitstruct Flags : int
+		{
+			bool a @tag("foo", "a");
+		}
+		bitstruct Bits : int
+		{
+			int b : 1..2 @tag("foo", "b");
+		}
+	`;
+
+	AnalyzerContext* context = context::create(tmem);
+	test::eq(context::process(context, source_code, "test"), true);
+	Module* mod = context.modules.get("hello")!!;
+
+	foreach (int i : { 1, 2 })
+	{
+		StructDecl* bits = mod.nodes[i].as(StructDecl);
+		test::eq(bits.fields[0].as(VarDecl).attributes.len, 1);
 	}
 }
 
@@ -1082,7 +1107,7 @@ fn void main() {}
 	test::eq(success, true);
 }
 
-fn void test_alias_with_trailing_attributes() @test
+fn void test_alias_of_simd_vector() @test
 {
 	String source_code = `
 		module test_alias_attrs;
@@ -1094,8 +1119,9 @@ fn void test_alias_with_trailing_attributes() @test
 
 	Module* mod = context.modules.get("test_alias_attrs")!!;
 	AliasDecl* ad = mod.nodes[1].as(AliasDecl);
-	test::eq(ad.attributes.len, 1);
-	test::eq(parser_tests::@attr(ad, 0).attribute_kind, AttributeKind.SIMD);
+	test::eq(ad.attributes.len, 0);
+	TypeExpr* vec = ad.target.get()!!.as(TypeExpr);
+	test::eq(vec.array.simd.get()!!.as(AttributeDecl).attribute_kind, AttributeKind.SIMD);
 }
 
 fn void test_import_with_per_item_attributes() @test

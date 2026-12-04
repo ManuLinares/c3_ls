@@ -108,7 +108,7 @@ fn TypeExpr*? suffix_type_at(SourceFile* sf, Location loc) @local
 			return t;
 		case TYPE_ARRAY:
 		case TYPE_VECTOR:
-			return t.array.len_expr.contains(loc) ? NOT_FOUND~ : t;
+			return t.array.len_expr.contains(loc) || t.array.simd.contains(loc) ? NOT_FOUND~ : t;
 		default:
 			return t.optional && on_question(sf, loc) ? t : NOT_FOUND~;
 	}

@@ -61,6 +61,7 @@ struct TypeExpr
 		{
 			Node* base;
 			NullableNode len_expr;
+			NullableNode simd;
 		}
 
 		struct generic

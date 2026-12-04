@@ -1122,7 +1122,6 @@ fn Node* parse_bitstruct_decl(ContextScope scope, bool is_nested = false) => @po
 		if (ctx.is(DOCS_START)) field_node.contract.set(parse_contract_decl(scope));
 
 		field_node.type.set(parse_type_expr(scope));
-		field_node.attributes = parse_attributes(scope, field_node);
 
 		if (ctx.is(IDENT))
 		{
@@ -1143,6 +1142,7 @@ fn Node* parse_bitstruct_decl(ContextScope scope, bool is_nested = false) => @po
 				field_node.bit_end.set(parse_constant_expr(scope));
 			}
 		}
+		field_node.attributes = parse_attributes(scope, field_node);
 
 		if (!consume(ctx, EOS))
 		{

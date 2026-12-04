@@ -931,7 +931,8 @@ fn Node* parse_foreach_var(ContextScope scope)
 	defer var_node.range.end = ctx.peek(-1).range.end;
 	var_node.var_kind = VAR_LOCAL;
 
-	if (!ctx.is(IDENT) && !ctx.is(AMP))
+	bool is_name = ctx.is(IDENT) && ctx.peek(1).kind != SCOPE;
+	if (!is_name && !ctx.is(AMP))
 	{
 		var_node.type.set(parse_type_expr(scope));
 	}

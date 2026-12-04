@@ -250,6 +250,15 @@ fn NodeArray parse_arg_list(ContextScope scope) => @pool()
 		{
 			expr = parse_vasplat_expr(scope);
 		}
+		else if (ctx.peek(1).kind == COLON && (ctx.is(IDENT) || ctx.is(CT_IDENT) || ctx.is(HASH_IDENT) || ctx.is(CT_TYPE_IDENT)))
+		{
+			NamedArgExpr* named = ctx.ast.alloc_node(NamedArgExpr, start_pos);
+			named.name = ctx.ident(ctx.current);
+			advance(ctx, 2);
+			named.value = parse_expr(scope.with_only_flags({ .type_as_expression }));
+			named.range.end = ctx.peek(-1).range.end;
+			expr = named;
+		}
 		else
 		{
 			expr = parse_expr(scope.with_only_flags(
@@ -258,17 +267,7 @@ fn NodeArray parse_arg_list(ContextScope scope) => @pool()
 			}
 			));
 
-			if (expr.kind == IDENT_EXPR && consume(ctx, COLON))
-			{
-				IdentExpr* ident  = expr.as(IdentExpr);
-				expr = (Node*)ctx.ast.alloc_node(NamedArgExpr, start_pos);
-				NamedArgExpr* named = expr.as(NamedArgExpr);
-				named.name = ident.ident;
-
-				named.value = parse_expr(scope);
-				named.range.end = ctx.peek(-1).range.end;
-			}
-			else if (expr.kind == CT_EVAL_EXPR && consume(ctx, COLON))
+			if (expr.kind == CT_EVAL_EXPR && consume(ctx, COLON))
 			{
 				Node* inner = expr;
 				expr = (Node*)ctx.ast.alloc_node(EvalNamedArgExpr, start_pos);

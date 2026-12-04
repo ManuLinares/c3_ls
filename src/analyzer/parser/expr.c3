@@ -157,12 +157,29 @@ fn Node* parse_type_expr(ContextScope scope, Node* path_expr = null)
 				vec_node.type_kind = TYPE_VECTOR;
 				vec_node.array.base = current_type;
 
-				if (!consume(ctx, ASTERISK))
+				bool inferred = consume(ctx, ASTERISK);
+				if (!inferred)
 				{
 					vec_node.array.len_expr.set(parse_expr(scope, ADDITIVE));
 				}
 
 				expect(ctx, vec_node, RVEC);
+				if (ctx.is(AT_IDENT))
+				{
+					AttributeDecl* simd = ctx.ast.alloc_node(AttributeDecl, ctx.current.range);
+					simd.name.set(ctx.ident(ctx.current));
+					simd.attribute_kind = AttributeKind::lookup_field(str, ctx.current.value) ?? AttributeKind.NONE;
+					if (simd.attribute_kind != SIMD)
+					{
+						diagnostics::error(ctx.context, ctx.current.range, "Only '@simd' is a valid attribute, found '%s'.", ctx.current.value);
+					}
+					else if (inferred)
+					{
+						diagnostics::error(ctx.context, ctx.current.range, "The '@simd' attribute cannot be used on an inferred vector type.");
+					}
+					vec_node.array.simd.set(simd);
+					advance(ctx);
+				}
 				vec_node.range.end = ctx.peek(-1).range.end;
 
 				current_type = vec_node;
@@ -1147,11 +1164,7 @@ fn Node* parse_lambda_expr(ContextScope scope)
 	advance(ctx);
 	if (!ctx.is(LPAREN))
 	{
-		node.return_type.set(parse_type_expr(scope.with_only_flags(
-		{
-			.no_generics
-		}
-		), null));
+		node.return_type.set(parse_type_expr(scope.with_only_flags({}), null));
 	}
 	node.params = parse_parameter_list(scope.with_only_flags({ .is_function }));
 	if (ctx.is(AT_IDENT) || ctx.is(AT_TYPE_IDENT))
