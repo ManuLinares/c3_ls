@@ -8,6 +8,7 @@ import std::io;
 import std::collections::list;
 import std::collections::maybe;
 import uri;
+import lsp::workspace_fixture;
 
 fn void test_workspace_process_and_lookup()
 {
@@ -307,88 +308,50 @@ fn void project_roots_are_keyed_by_uri_path()
 
 fn void file_a_project_loaded_opens_in_that_project()
 {
-	Path root = path::temp_directory(tmem)!!.tappend("c3_ls_loaded_file_routing_test")!!;
-	(void)path::rmtree(root);
-	(void)path::mkdir(root.tappend("std")!!, recursive: true);
-	(void)path::mkdir(root.tappend("proj")!!, recursive: true);
-	defer (void)path::rmtree(root);
-	String std_file = (String)root.tappend("std/shared.c3")!!;
-	file::save(std_file, "module std::shared;\n")!!;
-	file::save(root.tappend("proj/project.json")!!, `{}`)!!;
-	String old_std = server::std_path.copy(tmem);
-	server::set_std_path((String)root.tappend("std")!!);
-	defer server::set_std_path(old_std);
-
-	ProjectManager pm;
-	pm.init(mem);
-	defer pm.free();
-	pm.add_workspace_folder({ .uri = uri::from_file_path(tmem, (String)root.tappend("proj")!!).to_raw_string(tmem) });
-	pm.initial_process_all();
-
-	LspProject* owner = pm.get_or_create_project_for_path(uri::from_file_path(tmem, std_file).path);
-	assert(owner != &pm.default_project);
-	assert(!pm.default_project.is_initialized);
+	workspace_fixture::@in_workspace("c3_ls_loaded_file_routing_test", {
+		{ "std/shared.c3", "module std::shared;\n" },
+		{ "ws/project.json", "{}" },
+	}; Path root)
+	{
+		LspProject* owner = workspace_fixture::project_of(root, "std/shared.c3");
+		assert(owner != &server::project_manager.default_project);
+		assert(!server::project_manager.default_project.is_initialized);
+	};
 }
 
 fn void file_several_projects_loaded_opens_in_the_active_one()
 {
-	Path root = path::temp_directory(tmem)!!.tappend("c3_ls_active_file_routing_test")!!;
-	(void)path::rmtree(root);
-	(void)path::mkdir(root.tappend("std")!!, recursive: true);
-	(void)path::mkdir(root.tappend("ws/p1")!!, recursive: true);
-	(void)path::mkdir(root.tappend("ws/p2")!!, recursive: true);
-	defer (void)path::rmtree(root);
-	String std_key = uri::from_file_path(tmem, (String)root.tappend("std/shared.c3")!!).path;
-	file::save(root.tappend("std/shared.c3")!!, "module std::shared;\n")!!;
-	file::save(root.tappend("ws/p1/project.json")!!, `{}`)!!;
-	file::save(root.tappend("ws/p2/project.json")!!, `{}`)!!;
-	String old_std = server::std_path.copy(tmem);
-	server::set_std_path((String)root.tappend("std")!!);
-	defer server::set_std_path(old_std);
-
-	ProjectManager pm;
-	pm.init(mem);
-	defer pm.free();
-	pm.add_workspace_folder({ .uri = uri::from_file_path(tmem, (String)root.tappend("ws")!!).to_raw_string(tmem) });
-	pm.initial_process_all();
-
-	foreach (name : (String[]){ "ws/p1/a.c3", "ws/p2/a.c3", "ws/p1/a.c3" })
+	workspace_fixture::@in_workspace("c3_ls_active_file_routing_test", {
+		{ "std/shared.c3", "module std::shared;\n" },
+		{ "ws/p1/project.json", "{}" },
+		{ "ws/p2/project.json", "{}" },
+	}; Path root)
 	{
-		LspProject* active = pm.get_or_create_project_for_path(uri::from_file_path(tmem, (String)root.tappend(name)!!).path);
-		assert(pm.get_or_create_project_for_path(std_key) == active);
-	}
+		foreach (name : (String[]){ "ws/p1/a.c3", "ws/p2/a.c3", "ws/p1/a.c3" })
+		{
+			LspProject* active = workspace_fixture::project_of(root, name);
+			assert(workspace_fixture::project_of(root, "std/shared.c3") == active);
+		}
+	};
 }
 
 fn void open_shared_file_stays_with_the_project_it_opened_in()
 {
-	Path root = path::temp_directory(tmem)!!.tappend("c3_ls_sticky_file_routing_test")!!;
-	(void)path::rmtree(root);
-	(void)path::mkdir(root.tappend("std")!!, recursive: true);
-	(void)path::mkdir(root.tappend("ws/p1")!!, recursive: true);
-	(void)path::mkdir(root.tappend("ws/p2")!!, recursive: true);
-	defer (void)path::rmtree(root);
-	Uri std_uri = uri::from_file_path(tmem, (String)root.tappend("std/shared.c3")!!);
-	file::save(root.tappend("std/shared.c3")!!, "module std::shared;\n")!!;
-	file::save(root.tappend("ws/p1/project.json")!!, `{}`)!!;
-	file::save(root.tappend("ws/p2/project.json")!!, `{}`)!!;
-	String old_std = server::std_path.copy(tmem);
-	server::set_std_path((String)root.tappend("std")!!);
-	defer server::set_std_path(old_std);
+	workspace_fixture::@in_workspace("c3_ls_sticky_file_routing_test", {
+		{ "std/shared.c3", "module std::shared;\n" },
+		{ "ws/p1/project.json", "{}" },
+		{ "ws/p2/project.json", "{}" },
+	}; Path root)
+	{
+		LspProject* p1 = workspace_fixture::project_of(root, "ws/p1/a.c3");
+		LspProject* opened_in = workspace_fixture::project_of(root, "std/shared.c3");
+		test::eq((uptr)opened_in, (uptr)p1);
+		opened_in.open_file({ .uri = workspace_fixture::doc_uri(root, "std/shared.c3"), .language_id = "c3", .version = 1, .text = "module std::shared;\n" }, is_open: true);
 
-	ProjectManager pm;
-	pm.init(mem);
-	defer pm.free();
-	pm.add_workspace_folder({ .uri = uri::from_file_path(tmem, (String)root.tappend("ws")!!).to_raw_string(tmem) });
-	pm.initial_process_all();
-
-	LspProject* p1 = pm.get_or_create_project_for_path(uri::from_file_path(tmem, (String)root.tappend("ws/p1/a.c3")!!).path);
-	LspProject* opened_in = pm.get_or_create_project_for_path(std_uri.path);
-	test::eq((uptr)opened_in, (uptr)p1);
-	opened_in.open_file({ .uri = std_uri.to_raw_string(tmem), .language_id = "c3", .version = 1, .text = "module std::shared;\n" }, is_open: true);
-
-	// A request in another project's file makes that project active.
-	pm.get_or_create_project_for_path(uri::from_file_path(tmem, (String)root.tappend("ws/p2/a.c3")!!).path);
-	test::eq((uptr)pm.get_or_create_project_for_path(std_uri.path), (uptr)opened_in);
+		// A request in another project's file makes that project active.
+		workspace_fixture::project_of(root, "ws/p2/a.c3");
+		test::eq((uptr)workspace_fixture::project_of(root, "std/shared.c3"), (uptr)opened_in);
+	};
 }
 
 fn void test_project_manager_frees_attached_projects()
