@@ -7,7 +7,8 @@ import std::io;
 
 import uri;
 
-const String PROJECT_CONFIG_NAME = "project.json";
+<* In c3c's lookup order. *>
+const String[] PROJECT_CONFIG_NAMES = { "project.json5", "project.json" };
 const String MANIFEST_CONFIG_NAME = "manifest.json";
 
 struct TargetConfig
@@ -45,7 +46,7 @@ struct ProjectConfig
 fn void ProjectConfig.free(&self, Allocator allocator) => object::recursively_free{ProjectConfig}(allocator, self);
 
 <*
- The top level of project.json. Targets are an object keyed by name, which json::unmarshal cannot decode
+ The top level of project.json5 / project.json. Targets are an object keyed by name, which json::unmarshal cannot decode
  into a map, so each one is decoded from its Object*.
 *>
 struct ProjectFile @local
@@ -80,20 +81,23 @@ fn void load(LspProject* lsp_project, WorkspaceFolder wf, Allocator allocator)
 		return;
 	}
 
-	Path project_path = root_path.tappend(PROJECT_CONFIG_NAME) ?? (Path)"";
-	Path manifest_path = root_path.tappend(MANIFEST_CONFIG_NAME) ?? (Path)"";
-
-	bool found_project = path::exists(project_path);
-	bool found_manifest = !found_project && path::exists(manifest_path);
-
-	if (!found_project && !found_manifest)
+	bool found_project;
+	String filename = MANIFEST_CONFIG_NAME;
+	foreach (name : PROJECT_CONFIG_NAMES)
 	{
-		log::error("No project.json or manifest.json found in root.");
+		if (path::exists(root_path.tappend(name) ?? (Path)""))
+		{
+			found_project = true;
+			filename = name;
+			break;
+		}
+	}
+	Path config_path = root_path.tappend(filename) ?? (Path)"";
+	if (!found_project && !path::exists(config_path))
+	{
+		log::error("No project.json5, project.json or manifest.json found in root.");
 		return;
 	}
-
-	String filename = found_project ? PROJECT_CONFIG_NAME : MANIFEST_CONFIG_NAME;
-	Path config_path = found_project ? project_path : manifest_path;
 
 	String? json_content = (String)file::load_temp(config_path);
 	if (catch json_content)
@@ -120,7 +124,7 @@ fn void load(LspProject* lsp_project, WorkspaceFolder wf, Allocator allocator)
 	}
 	else
 	{
-		log::info("Found project.json at (%s)", config_path);
+		log::info("Found %s at (%s)", filename, config_path);
 		if (file.dependency_search_paths.len == 0)
 		{
 			file.dependency_search_paths = alloc::new_array(allocator, String, 1);

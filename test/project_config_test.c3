@@ -6,12 +6,12 @@ import lsp::core::config;
 import std::io;
 import uri;
 
-macro LspProject* load_project(String json)
+macro LspProject* load_project(String json, String filename = "project.json")
 {
 	Path root = path::temp_directory(tmem)!!.tappend("c3_ls_project_config_test")!!;
 	(void)path::rmtree(root);
 	(void)path::mkdir(root, recursive: true);
-	file::save(root.tappend("project.json")!!, json)!!;
+	file::save(root.tappend(filename)!!, json)!!;
 	LspProject* proj = alloc::new(tmem, LspProject);
 	proj.init(tmem);
 	config::load(proj, { .uri = (LspUri)uri::from_file_path(tmem, root).to_raw_string(tmem) }, tmem);
@@ -67,6 +67,38 @@ fn void project_json_keys_are_loaded()
 	test::eq(tool.features[0], "T");
 	test::eq(tool.dependencies[0], "extra");
 	test::eq(tool.dependency_search_paths[0], "tool_lib");
+}
+
+fn void project_json5_is_loaded()
+{
+	LspProject* proj = load_project(`{ "sources": [ "src5/**" ] }`, "project.json5");
+	test::eq(proj.config.sources[0], "src5/**");
+}
+
+fn void project_json5_takes_precedence_over_project_json()
+{
+	Path root = path::temp_directory(tmem)!!.tappend("c3_ls_project_config_json5_test")!!;
+	(void)path::rmtree(root);
+	(void)path::mkdir(root, recursive: true);
+	defer (void)path::rmtree(root);
+	file::save(root.tappend("project.json")!!, `{ "sources": [ "json/**" ] }`)!!;
+	file::save(root.tappend("project.json5")!!, `{ "sources": [ "json5/**" ] }`)!!;
+
+	LspProject* proj = alloc::new(tmem, LspProject);
+	proj.init(tmem);
+	config::load(proj, { .uri = (LspUri)uri::from_file_path(tmem, root).to_raw_string(tmem) }, tmem);
+	test::eq(proj.config.sources[0], "json5/**");
+}
+
+fn void project_json5_marks_project_root()
+{
+	Path root = path::temp_directory(tmem)!!.tappend("c3_ls_project_root_json5_test")!!;
+	(void)path::rmtree(root);
+	(void)path::mkdir(root.tappend("src")!!, recursive: true);
+	defer (void)path::rmtree(root);
+	file::save(root.tappend("project.json5")!!, `{}`)!!;
+
+	test::eq(core::find_enclosing_project_root((String)root.tappend("src/a.c3")!!)!!, (String)root);
 }
 
 fn void explicit_dependency_search_paths_replace_the_default()

@@ -47,19 +47,21 @@ macro void ProjectManager.@each_project(&self; @body(LspProject* project))
 }
 
 <*
- Checks if a directory contains project.json or manifest.json.
+ Checks if a directory contains project.json5, project.json or manifest.json.
 *>
 fn bool is_project_root_dir(Path dir)
 {
 	String dir_clean = ((String)dir).trim_right("/\\");
-	String p1 = string::tformat("%s/%s", dir_clean, config::PROJECT_CONFIG_NAME);
-	String p2 = string::tformat("%s/%s", dir_clean, config::MANIFEST_CONFIG_NAME);
-	return file::exists(p1) || file::exists(p2);
+	foreach (name : config::PROJECT_CONFIG_NAMES)
+	{
+		if (file::exists(string::tformat("%s/%s", dir_clean, name))) return true;
+	}
+	return file::exists(string::tformat("%s/%s", dir_clean, config::MANIFEST_CONFIG_NAME));
 }
 
 <*
  Walks up ancestor directories from file_path to find the nearest directory containing
- project.json or manifest.json.
+ project.json5, project.json or manifest.json.
 *>
 fn String? find_enclosing_project_root(String file_path)
 {
@@ -104,7 +106,7 @@ fn void ProjectManager.add_workspace_folder(&self, WorkspaceFolder wf)
 		return;
 	}
 
-	// Fallback when root folder has no project.json: configure default_project
+	// Fallback when root folder has no project file: configure default_project
 	config::load(&self.default_project, wf, self.allocator);
 
 	// Shallow scan of immediate subdirectories (depth 1) for project roots
@@ -175,7 +177,7 @@ fn LspProject* ProjectManager.get_or_create_project_for_path(&self, String file_
 		return best_proj;
 	}
 
-	// 2. Walk up to locate enclosing project.json / manifest.json
+	// 2. Walk up to locate enclosing project.json5 / project.json / manifest.json
 	if (try enclosing_root = find_enclosing_project_root(file_path))
 	{
 		if (try LspProject* existing = self.projects.get(enclosing_root))
