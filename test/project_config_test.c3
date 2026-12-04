@@ -98,7 +98,7 @@ fn void project_json5_marks_project_root()
 	defer (void)path::rmtree(root);
 	file::save(root.tappend("project.json5")!!, `{}`)!!;
 
-	test::eq(core::find_enclosing_project_root((String)root.tappend("src/a.c3")!!)!!, (String)root);
+	test::eq(core::find_enclosing_project_root(uri::from_file_path(tmem, (String)root.tappend("src/a.c3")!!).path)!!, uri::from_file_path(tmem, (String)root).path);
 }
 
 fn void explicit_dependency_search_paths_replace_the_default()

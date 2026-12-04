@@ -119,8 +119,8 @@ fn void test_project_multi_target_sources()
 fn void test_find_enclosing_project_root()
 {
 	Path cwd = path::tcwd()!!;
-	String found_root = core::find_enclosing_project_root(string::tformat("%s/src/server.c3", (String)cwd))!!;
-	test::eq(found_root, (String)cwd);
+	String found_root = core::find_enclosing_project_root(uri::from_file_path(tmem, string::tformat("%s/src/server.c3", (String)cwd)).path)!!;
+	test::eq(found_root, uri::from_file_path(tmem, (String)cwd).path);
 }
 
 fn void test_standalone_file_initializes_stdlib()
@@ -264,6 +264,29 @@ fn void test_project_manager_frees_discovered_subprojects()
 	pm.add_workspace_folder({ .uri = uri::from_file_path(tmem, root).to_raw_string(tmem) });
 	assert(pm.projects.len() == 1);
 	pm.free();
+}
+
+fn void project_roots_are_keyed_by_uri_path()
+{
+	Path root = path::temp_directory(tmem)!!.tappend("c3_ls_project_root_keys_test")!!;
+	(void)path::rmtree(root);
+	(void)path::mkdir(root.tappend("sub")!!, recursive: true);
+	(void)path::mkdir(root.tappend("deep/attached")!!, recursive: true);
+	defer (void)path::rmtree(root);
+	file::save(root.tappend("sub/project.json")!!, `{}`)!!;
+	file::save(root.tappend("deep/attached/project.json")!!, `{}`)!!;
+	String old_std = server::std_path.copy(tmem);
+	server::set_std_path("");
+	defer server::set_std_path(old_std);
+
+	ProjectManager pm;
+	pm.init(mem);
+	defer pm.free();
+	pm.add_workspace_folder({ .uri = uri::from_file_path(tmem, root).to_raw_string(tmem) });
+	pm.get_or_create_project_for_path(uri::from_file_path(tmem, (String)root.tappend("deep/attached/a.c3")!!).path);
+	assert(pm.projects.has_key(uri::from_file_path(tmem, (String)root.tappend("sub")!!).path));
+	assert(pm.projects.has_key(uri::from_file_path(tmem, (String)root.tappend("deep/attached")!!).path));
+	test::eq(pm.projects.len(), 2);
 }
 
 fn void test_project_manager_frees_attached_projects()

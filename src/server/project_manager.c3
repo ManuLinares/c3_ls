@@ -61,7 +61,7 @@ fn bool is_project_root_dir(Path dir)
 
 <*
  Walks up ancestor directories from file_path to find the nearest directory containing
- project.json5, project.json or manifest.json.
+ project.json5, project.json or manifest.json. Returns it in the form of file keys.
 *>
 fn String? find_enclosing_project_root(String file_path)
 {
@@ -73,7 +73,7 @@ fn String? find_enclosing_project_root(String file_path)
 	{
 		if (is_project_root_dir(dir))
 		{
-			return ((String)dir).copy(tmem);
+			return uri::normalize_path(tmem, (String)dir);
 		}
 
 		Path? parent = dir.parent();
@@ -120,7 +120,7 @@ fn void ProjectManager.add_workspace_folder(&self, WorkspaceFolder wf)
 
 			if (is_project_root_dir(sub_p))
 			{
-				String sub_str = ((String)sub_p).copy(tmem);
+				String sub_str = uri::normalize_path(tmem, (String)sub_p);
 				if (!self.projects.has_key(sub_str))
 				{
 					LspProject* sub_proj_inst = alloc::new(self.allocator, LspProject);
