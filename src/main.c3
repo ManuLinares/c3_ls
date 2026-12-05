@@ -2,6 +2,8 @@ module lsp;
 
 import lsp::server;
 import lsp::bindgen;
+import lsp::analysis::formatting;
+import lsp::utils;
 
 import std;
 import std::os::argparse;
@@ -21,6 +23,7 @@ struct CliArgs
 	bool stdio;
 	bool version;
 	bool help;
+	bool format;
 
 	// Bindgen options
 	String bindgen;
@@ -66,6 +69,7 @@ fn int main(String[] args)
 		"",  "send-crash-reports", "Send crash reports",                             &cli.send_crash_reports,
 		"",  "stdio", "Run server via standard I/O (default)",                       &cli.stdio,
 		"v", "version", "Print version",                                             &cli.version,
+		"",  "format", "Format the given files and folders in place, or stdin to stdout", &cli.format,
 		"",  "bindgen", "Generate C3 bindings from <header.h>",                      &cli.bindgen,
 		"o", "output", "Output file path (.c3 or .c3i)",                             &cli.bindgen_out,
 		"m", "module", "Module name for generated bindings (default: header name)",  &cli.bindgen_mod,
@@ -92,6 +96,11 @@ fn int main(String[] args)
 	{
 		io::printfn("c3_ls %s", env::PROJECT_VERSION);
 		return 0;
+	}
+
+	if (cli.format)
+	{
+		return run_format_cli(args[result..]);
 	}
 
 	if (cli.list_targets)
@@ -176,6 +185,82 @@ fn int main(String[] args)
 	return 0;
 }
 
+
+
+<*
+ Formats stdin to stdout when `paths` is empty, otherwise each file and
+ each source file under each folder in place. 1 when any failed.
+*>
+fn int run_format_cli(String[] paths)
+{
+	if (!paths.len)
+	{
+		String? source = (String)io::read_fully(tmem, io::stdin());
+		if (catch err = source)
+		{
+			io::eprintfn("Error reading stdin: %s", err);
+			return 1;
+		}
+		String? dir = path::tcwd();
+		FormatConfig? config = formatting::resolve_config(dir ?? ".", formatting::DEFAULT_CONFIG);
+		if (catch err = config)
+		{
+			io::eprintfn("Error in %s: %s", formatting::CONFIG_FILE_NAME, err);
+			return 1;
+		}
+		String? formatted = formatting::format_source(tmem, source, config);
+		if (catch err = formatted)
+		{
+			io::eprintfn("Error formatting stdin: %s", err);
+			return 1;
+		}
+		io::print(formatted);
+		return 0;
+	}
+	int status;
+	foreach (entry : paths)
+	{
+		if (!file::is_dir(entry))
+		{
+			status |= format_file_in_place(entry);
+			continue;
+		}
+		foreach (file : utils::find_source_files(tmem, path::tnew(entry)!!))
+		{
+			status |= format_file_in_place(file);
+		}
+	}
+	return status;
+}
+
+fn int format_file_in_place(String file_path) => @pool()
+{
+	String? source = (String)file::load(tmem, file_path);
+	if (catch err = source)
+	{
+		io::eprintfn("Error reading '%s': %s", file_path, err);
+		return 1;
+	}
+	FormatConfig? config = formatting::resolve_config(file_path.path_tdirname() ?? ".", formatting::DEFAULT_CONFIG);
+	if (catch err = config)
+	{
+		io::eprintfn("Error in %s for '%s': %s", formatting::CONFIG_FILE_NAME, file_path, err);
+		return 1;
+	}
+	String? formatted = formatting::format_source(tmem, source, config);
+	if (catch err = formatted)
+	{
+		io::eprintfn("Error formatting '%s': %s", file_path, err);
+		return 1;
+	}
+	if (formatted == source) return 0;
+	if (catch err = file::save(file_path, formatted))
+	{
+		io::eprintfn("Error writing '%s': %s", file_path, err);
+		return 1;
+	}
+	return 0;
+}
 
 ///
 

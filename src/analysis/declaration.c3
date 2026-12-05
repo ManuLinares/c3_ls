@@ -154,8 +154,7 @@ fn String node_text(AnalyzerContext* ctx, Node* node)
 	if (first >= tokens.len) return cursor::spelling(node);
 	sz last = first;
 	while (last + 1 < tokens.len && tokens[last + 1].range.start.before(node.range.end)) last++;
-	FormattingOptions options = { .tab_size = 4, .insert_spaces = true };
-	return formatting::format_tokens_range(tmem, sf.content, tokens, first, last, 0, options, true).trim();
+	return formatting::format_tokens_range(tmem, sf.content, tokens, first, last, formatting::SNIPPET_CONFIG, true, formatting::node_syntax(tmem, sf, node, first, last), keep_lines: true).trim();
 }
 
 <*
@@ -178,8 +177,7 @@ fn String text(AnalyzerContext* ctx, Node* decl, bool single_line = false)
 	while (last > first && (tokens[last].kind == EOS || tokens[last].kind == IMPLIES)) last--;
 	if (last < first) return "";
 
-	FormattingOptions options = { .tab_size = 4, .insert_spaces = true };
-	return formatting::format_tokens_range(tmem, sf.content, tokens, first, last, 0, options, single_line).trim();
+	return formatting::format_tokens_range(tmem, sf.content, tokens, first, last, formatting::SNIPPET_CONFIG, single_line, formatting::node_syntax(tmem, sf, decl, first, last), keep_lines: true).trim();
 }
 
 <*

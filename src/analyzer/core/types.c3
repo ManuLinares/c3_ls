@@ -75,6 +75,7 @@ struct AnalyzerContext
 	Target target;
 	<* Features enabled for `target`, which `@feat` conditions are evaluated against. *>
 	String[] features;
+	int error_count;
 }
 
 struct ParseContext
@@ -87,7 +88,6 @@ struct ParseContext
 	Node* contract;
 	Token current;
 	int pos;
-	int error_count;
 	Visibility current_section_visibility;
 }
 

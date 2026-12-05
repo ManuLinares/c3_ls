@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run the stdlib sweep (test/stdlib_sweep_test.c3), one process per file.
+# Run the stdlib sweep (test/unit/stdlib_sweep_test.c3), one process per file.
 # Usage: test/sweep.sh OUT.tsv [std-subdir]
 set -eu
 out=$(realpath -m "$1")

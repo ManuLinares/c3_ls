@@ -174,6 +174,37 @@ struct LspPublishDiagnosticsNotification
 	PublishDiagnosticsResult params;
 }
 
+struct LspShowMessageNotification
+{
+	String jsonrpc;
+	String method;
+	ShowMessageParams params;
+}
+
+struct ShowMessageParams
+{
+	int type;
+	String message;
+}
+
+fn void show_message(MessageType type, String message) => @pool()
+{
+	LspShowMessageNotification notif = {
+		.jsonrpc = "2.0",
+		.method = "window/showMessage",
+		.params = { .type = (int)type, .message = message }
+	};
+	io_handler::write(translator::encode(notif, tmem));
+}
+
+<*
+ Tells the user when an invalid `.c3fmt` prevented formatting `doc`.
+*>
+fn void report_formatting_failure(fault failure, Document doc)
+{
+	if (failure == formatting::INVALID_CONFIG) show_message(ERROR, formatting::config_problem(tmem, doc.uri.path) ?? "Invalid .c3fmt");
+}
+
 struct PublishDiagnosticsResult
 {
 	DocumentUri uri;
@@ -745,6 +776,7 @@ fn void? on_formatting(LspMessage* message, DocumentFormattingParams* params)
 {
 	Document doc = open_document(params.text_document.uri)!;
 	TextEdit[]? edits = formatting::format_document(doc.project, doc.uri, params.options);
+	if (catch failure = edits) report_formatting_failure(failure, doc);
 	respond{TextEdit[]}(message, edits ?? {});
 }
 
@@ -752,6 +784,7 @@ fn void? on_range_formatting(LspMessage* message, DocumentRangeFormattingParams*
 {
 	Document doc = open_document(params.text_document.uri)!;
 	TextEdit[]? edits = formatting::format_range(doc.project, doc.uri, params.range, params.options);
+	if (catch failure = edits) report_formatting_failure(failure, doc);
 	respond{TextEdit[]}(message, edits ?? {});
 }
 

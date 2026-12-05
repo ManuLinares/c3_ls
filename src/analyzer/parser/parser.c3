@@ -354,7 +354,6 @@ macro Token expect(ParseContext* ctx, Node* node, TokenKind kind)
 
 	diagnostics::error(ctx.context, ctx.missing_token_range(), "Expected %s.", expected_text(kind));
 	node.flags.has_error = true;
-	ctx.error_count++;
 	return {
 		.kind = ERROR,
 		.range = ctx.current.range,
@@ -373,7 +372,7 @@ fn bool consume(ParseContext* ctx, TokenKind kind)
 	return false;
 }
 
-fn bool parse(ParseContext* ctx, SourceFile* source_file) => @pool()
+fn void parse(ParseContext* ctx, SourceFile* source_file) => @pool()
 {
 	ctx.allocator = &source_file.arena;
 	ctx.lexer = source_file.lexer;
@@ -381,10 +380,7 @@ fn bool parse(ParseContext* ctx, SourceFile* source_file) => @pool()
 	ctx.context.current_source_file = source_file;
 	ctx.current_section_visibility = Visibility.PUBLIC;
 
-	if (ctx.lexer.tokens.last()!!.kind != EOF)
-	{
-		return false;
-	}
+	if (ctx.lexer.tokens.last()!!.kind != EOF) return;
 
 	ctx.current = ctx.lexer.tokens[0];
 
@@ -416,8 +412,6 @@ fn bool parse(ParseContext* ctx, SourceFile* source_file) => @pool()
 		if (stmt.kind == MODULE_DECL) ctx.ast.module_decls.push(i);
 		if (stmt.kind == IMPORT_DECL) ctx.ast.import_decls.push(i);
 	}
-
-	return ctx.error_count == 0;
 }
 
 fn void update_section_visibility(ParseContext* ctx, ModuleDecl* md)
@@ -522,7 +516,6 @@ fn Node* parse_top_level_statement(ParseContext* ctx)
 			{
 				diagnostics::error(ctx.context, ctx.current.range, "Multiple doc comments in sequence are not allowed.");
 				node = ctx.ast.error(ctx.current.range);
-				ctx.error_count++;
 				skip_until(ctx, { DOCS_END, EOF });
 				advance(ctx);
 				break;
@@ -598,7 +591,6 @@ fn Node* parse_top_level_statement(ParseContext* ctx)
 			node = include;
 		default:
 			diagnostics::error(ctx.context, ctx.current.range, "Expected the start of a global declaration here");
-			ctx.error_count++;
 			synchronize(ctx, DECLARATION);
 			break;
 	}
@@ -669,5 +661,4 @@ fn void parse_label(ParseContext* ctx, Node* node, NullableIdent* label)
 fn void error_node(ParseContext* ctx, Node* node)
 {
 	node.flags.has_error = true;
-	ctx.error_count++;
 }

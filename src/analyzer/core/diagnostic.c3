@@ -16,11 +16,12 @@ enum DiagnosticLevel : char
 }
 
 <*
- @param [&in] ctx
+ @param [&inout] ctx
 *>
 fn void diagnose(AnalyzerContext* ctx, Range range, DiagnosticLevel level, String fmt, args...) @format(3) => @pool()
 {
 	SourceFile* sf = ctx.current_source_file;
+	if (level == ERROR) ctx.error_count++;
 
 	if (callback)
 	{

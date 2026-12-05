@@ -43,12 +43,7 @@ fn String? expand_macro(AnalyzerContext* ctx, SourceFile* sf, CallExpr* call, Ma
 		String text = mf.content[start:previous_end - start];
 		if (body_name.len && text == body_name && i + 1 < tokens.len && tokens[i + 1].kind == LPAREN)
 		{
-			int depth = 0;
-			for (i++; i < tokens.len - 1; i++)
-			{
-				if (tokens[i].kind == LPAREN) depth++;
-				if (tokens[i].kind == RPAREN && --depth == 0) break;
-			}
+			i = min(formatting::matching_close(tokens, i + 1), tokens.len - 1);
 			if (i + 1 < tokens.len && tokens[i + 1].kind == EOS) i++;
 			previous_end = offsets.at(tokens[i].range.end);
 			out.append(block);
@@ -57,15 +52,9 @@ fn String? expand_macro(AnalyzerContext* ctx, SourceFile* sf, CallExpr* call, Ma
 		out.append(args.get(text) ?? text);
 	}
 
-	String expanded = out.str_view();
-	Lexer* lexer = lexer::create(ctx, expanded);
-	defer lexer::free(ctx, lexer);
-	lexer::tokenize(lexer);
-	sz count = lexer.tokens.len();
-	if (count < 2) return NOT_FOUND~;
-	FormattingOptions options = { .tab_size = 4, .insert_spaces = true };
-	String formatted = formatting::format_tokens_range(tmem, expanded, lexer.tokens.array_view(), 0, count - 2, 0, options).trim();
-	return formatted == "{}" ? NOT_FOUND~ : formatted;
+	String expanded = out.str_view().trim();
+	if (!expanded.len || expanded == "{}") return NOT_FOUND~;
+	return formatting::format_block(tmem, expanded) ?? expanded;
 }
 
 <*

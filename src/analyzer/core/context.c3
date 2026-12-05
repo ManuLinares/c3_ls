@@ -106,6 +106,7 @@ fn void register_borrowed(AnalyzerContext* ctx, SourceFile* sf)
 
 <*
  Phase 1: Parse a buffer and register its top-level declarations and modules into the workspace symbol table.
+ @return "Whether lexing and parsing reported no error"
 *>
 fn bool parse_and_register(AnalyzerContext* context, String buffer, String path) => @pool()
 {
@@ -114,15 +115,16 @@ fn bool parse_and_register(AnalyzerContext* context, String buffer, String path)
 		source_file::free(context, existing);
 	}
 
+	int errors_before = context.error_count;
 	SourceFile* source = source_file::create(context, buffer, path);
 
 	ParseContext parse_ctx = { .context = context };
-	bool parse_ok = parser::parse(&parse_ctx, source);
+	parser::parse(&parse_ctx, source);
 	source.max_node_id = ast::next_node_id;
 
 	registry::register(context, source);
 
-	return parse_ok;
+	return context.error_count == errors_before;
 }
 
 <*

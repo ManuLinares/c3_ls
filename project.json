@@ -7,7 +7,7 @@
   ],
   "version": "1.4.13",
   "sources": [ "src/**" ],
-  "test-sources": [ "test/**" ],
+  "test-sources": [ "test/unit/**" ],
   "output": "build",
   "build-dir": "build",
   "targets": {
