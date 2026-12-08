@@ -43,7 +43,7 @@ The nearest `.c3fmt` in a file's folder or above configures both `--format` and 
 | `use_tabs` | `true`, `false` | `true` | indent with tabs |
 | `tab_size` | integer | `4` | columns of a tab |
 | `indent_width` | integer | `4` | spaces per level when `use_tabs: false` |
-| `max_line_length` | integer | `120` | wrap longer lines; `0` disables |
+| `max_line_length` | integer | `150` | wrap longer lines; `0` disables |
 | `max_blank_line_between_statements` | integer | `2` | blank lines kept in a row |
 | `brace_style` | `ALLMAN`, `K&R`, `C_K&R`, `LINUX` | `ALLMAN` | opening braces on their own line: `ALLMAN` all, `K&R` none (also sets `else_on_newline: false`), `C_K&R` and `LINUX` only a function's |
 | `else_on_newline` | `true`, `false` | `true` | `else` on its own line |

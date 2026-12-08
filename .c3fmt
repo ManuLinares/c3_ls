@@ -3,7 +3,7 @@ tab_size: 4                          # columns per tab
 indent_width: 4                      # spaces per level when use_tabs is false
 
 max_blank_line_between_statements: 2 # blank lines kept in a row
-max_line_length: 120                 # 0: never wrap
+max_line_length: 150                 # 0: never wrap
 
 brace_style: ALLMAN                  # ALLMAN, K&R, C_K&R or LINUX
 else_on_newline: true                # else on its own line
