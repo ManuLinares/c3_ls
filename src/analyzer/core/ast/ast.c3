@@ -66,6 +66,19 @@ macro Node.as(&self, $Type) => ($Type*)self;
 *>
 macro DeclHeader* Node.header(&self) => (DeclHeader*)self;
 
+<*
+ Body of a function or macro declaration; empty for other nodes.
+*>
+fn NullableNode Node.fn_body(&self)
+{
+	switch (self.kind)
+	{
+		case FN_DECL: return self.as(FnDecl).body;
+		case MACRO_DECL: return self.as(MacroDecl).body;
+		default: return {};
+	}
+}
+
 struct Ast
 {
 	Allocator allocator;

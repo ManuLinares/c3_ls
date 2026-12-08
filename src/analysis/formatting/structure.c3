@@ -323,8 +323,7 @@ fn ChildVisitResult tag_syntax(Node* node, Node* parent, void* data) @local
 		case FN_DECL:
 		case MACRO_DECL:
 			bool is_fn = node.kind == FN_DECL;
-			NullableNode body = is_fn ? node.as(FnDecl).body : node.as(MacroDecl).body;
-			if (try open = body.get()) tagger.tag(tagger.index_at(open.range.start), LBRACE, FN_BODY_BRACE);
+			if (try open = node.fn_body().get()) tagger.tag(tagger.index_at(open.range.start), LBRACE, FN_BODY_BRACE);
 			wrap_list(tagger, node, is_fn ? node.as(FnDecl).params : node.as(MacroDecl).params, RPAREN);
 		case CAST_EXPR:
 			sz operand = tagger.index_at(node.as(CastExpr).operand.range.start);

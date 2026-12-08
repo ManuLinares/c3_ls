@@ -189,9 +189,8 @@ fn sz last_header_token(Token[] tokens, sz first, Node* decl) @local
 	switch (decl.kind)
 	{
 		case FN_DECL:
-			if (try body = decl.as(FnDecl).body.get()) end = body.range.start;
 		case MACRO_DECL:
-			if (try body = decl.as(MacroDecl).body.get()) end = body.range.start;
+			if (try body = decl.fn_body().get()) end = body.range.start;
 		case IF_STMT:
 			end = decl.as(IfStmt).then_body.range.start;
 		case FOR_STMT:

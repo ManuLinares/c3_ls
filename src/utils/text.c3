@@ -119,15 +119,8 @@ fn sz scan_base_expression_start(SourceFile* sf, sz end)
 		{
 			while (i > 0 && (tokens[i - 1].kind == RPAREN || tokens[i - 1].kind == RBRACKET || tokens[i - 1].kind == RBRACE))
 			{
-				TokenKind close = tokens[i - 1].kind;
-				TokenKind open = close == RPAREN ? LPAREN : close == RBRACKET ? LBRACKET : LBRACE;
-				int depth = 0;
-				while (i > 0)
-				{
-					i--;
-					if (tokens[i].kind == close) depth++;
-					if (tokens[i].kind == open && --depth == 0) break;
-				}
+				sz open = matching_open(tokens, i - 1);
+				i = open < 0 ? 0 : open;
 			}
 			if (i > 0 && is_name_token(tokens[i - 1])) i--;
 			if (tokens[i].kind == LBRACKET) return end;
@@ -309,4 +302,20 @@ fn sz tokens_before(SourceFile* sf, sz offset)
 		}
 	}
 	return count;
+}
+
+<*
+ Index of the `(`, `[` or `{` opening the bracket that closes at `close`, or -1.
+*>
+fn sz matching_open(Token[] tokens, sz close)
+{
+	TokenKind closer = tokens[close].kind;
+	TokenKind opener = closer == RPAREN ? LPAREN : closer == RBRACKET ? LBRACKET : LBRACE;
+	int depth = 0;
+	for (sz i = close; i >= 0; i--)
+	{
+		if (tokens[i].kind == closer) depth++;
+		if (tokens[i].kind == opener && !--depth) return i;
+	}
+	return -1;
 }

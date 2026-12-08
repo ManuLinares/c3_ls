@@ -6,7 +6,7 @@ import analyzer::sema::query;
 import lsp;
 import uri;
 import std::io;
-import std::collections::list;
+import std::collections::list, std::sort;
 
 fn void test_keyword_and_global_completion()
 {
@@ -3006,16 +3006,300 @@ fn void test_type_properties_of_compile_time_and_generic_types() @test
 
 fn void test_macros_after_cast_and_statement_head() @test
 {
-	// After a cast or `if (x)` an expression or a statement follows, not an attribute.
+	// After a cast, `if (x)` or an operator an expression or a statement follows, not an attribute.
 	String[*] srcs = {
 		"module t;\nmacro int @twice(#x) => #x * 2;\nfn float f(int x)\n{\n\treturn (float)@twi|(x);\n}\n",
 		"module t;\nmacro void @scope(;@body) { @body(); }\nfn void f(bool dd)\n{\n\tif (dd) @sco|() {};\n}\n",
+		"module t;\nmacro bool @good(#x) => true;\nfn void f()\n{\n\tint? v = 1;\n\tbool r = !@goo|(v);\n}\n",
+		"module t;\nmacro bool @good(#x) => true;\nfn bool f()\n{\n\tint? v = 1;\n\treturn !@goo|(v);\n}\n",
 	};
-	String[*] wanted = { "@twice", "@scope" };
+	String[*] wanted = { "@twice", "@scope", "@good", "@good" };
 	foreach (i, src : srcs)
 	{
 		List{String} labels = bitstruct_hover_completion_test::labels_at(src);
 		assert(labels.contains(wanted[i]), "%s: %s", wanted[i], labels);
+	}
+}
+
+fn void test_macros_where_an_expression_follows() @test
+{
+	String[*] srcs = {
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nconst bool X @private = @|good(1);\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f()\n{\n\tswitch (@|good(1))\n\t{\n\t\tdefault: break;\n\t}\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void g(bool x = @|good(1)) {}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void? g()\n{\n\tdefer catch @|act();\n\treturn;\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nalias @mine = @|good;\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f(int x)\n{\n\tswitch (x)\n\t{\n\t\tcase 1: nextcase @|good(1) ? 1 : 3;\n\t\tcase 3: break;\n\t\tdefault: break;\n\t}\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f()\n{\n\tbool x @align(4) = @|good(1);\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f()\n{\n\t$if @|good(1):\n\t$endif\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\n<*\n @require @|good(x)\n*>\nfn void f(int x) {}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f()\n{\n\tint x @align(@|good(1) ? 8 : 4);\n\tx = 1;\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn bool f()\n{\n\treturn @|good(1);\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f()\n{\n\tint? v = 1;\n\tbool b = @ok(v) && @|good(v);\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f()\n{\n\tassert(@|good(1));\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\n$assert @|good(1);\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f(int x)\n{\n\tswitch (x)\n\t{\n\t\tcase 1: @|act();\n\t\tdefault: break;\n\t}\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f(bool c)\n{\n\tbool b = c ? @good(1) : @|good(2);\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nstruct Foo <Type> { Type a; }\nfn void f()\n{\n\tFoo{bool} x = { @|good(1) };\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nalias Cb = fn bool();\nfn void f()\n{\n\tCb c = fn bool() => @|good(1);\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void g(int a, bool b) {}\nfn void f()\n{\n\tg(1, @|good(1));\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f()\n{\n\tbool[2] a = { @|good(1), true };\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f()\n{\n\tif (@|good(1)) return;\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f()\n{\n\twhile (@|good(1)) break;\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f()\n{\n\tint y = 1;\n\t@|act();\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f()\n{\n\tint y = 1; @|act();\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f()\n{\n\tdefer @|act();\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f()\n{\n\t{ @|act(); }\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f(bool c)\n{\n\tif (c) @|act();\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn int f()\n{\n\treturn (int)@|good(1);\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f()\n{\n\tint[2] a;\n\ta[@|good(1) ? 1 : 0] = 1;\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f()\n{\n\t@act()\n\t\t;\n\t@|act();\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nstruct Foo <Type> { Type a; }\nfn void f()\n{\n\tFoo{bool} x = { true };\n\tx.a = @|good(1);\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nstruct Foo <Type> { Type a; }\nfn void f()\n{\n\tFoo{bool} x;\n\tx = { @|good(1) };\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void g(int a, bool x = @|good(1)) {}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f()\n{\n\tif (true && @|good(1)) return;\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn bool f() => @|good(1);\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f()\n{\n\t$switch 1:\n\t\t$case 1: @|act();\n\t$endswitch\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\n<*\n @ensure @|good(return)\n*>\nfn int f() => 1;\n",
+	};
+	foreach (src : srcs)
+	{
+		List{String} labels = bitstruct_hover_completion_test::labels_at(src);
+		assert(labels.contains("@good"), "%s: %s", src, labels);
+		assert(!labels.contains("@deprecated") && !labels.contains("@jump"), "%s: %s", src, labels);
+	}
+}
+
+fn void test_attributes_for_their_target() @test
+{
+	String[*] srcs = {
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f()\n{\n\tint x @|noinit;\n\tx = 1;\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nint x @|private;\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nstruct Sx\n{\n\tint a @|align(8);\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f() @|inline {}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f()\n\t@|inline\n{\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nstruct Sx @|packed\n{\n\tint a;\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nstruct Foo <Type> @|packed { Type a; }\n",
+		"module t;\nimport std::io @|public;\nmacro bool @good(#x) => true;\nmacro void @act() {}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nenum Ex\n{\n\tA @|deprecated,\n\tB\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn int g() => 1;\nfn void f()\n{\n\tg() @|pure;\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nconst X @|private = 1;\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nalias Cb @|private = fn void();\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfaultdef OOPS @|private;\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nbitstruct Bx : int @|overlap\n{\n\tbool a : 0;\n\tbool b : 0;\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\ninterface Ix\n{\n\tfn void m() @|optional;\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nstruct Sx { int a; }\nfn void Sx.m(&self) @|inline {}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nstruct Foo <Type> { Type a; }\nfn void Foo.m(&self) @|inline {}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nmacro m() @|builtin {}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f()\n{\n\tint x @align(8) @|noinit;\n\tx = 1;\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f()\n{\n\tstatic int x @|align(8);\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f()\n{\n\ttlocal int x @|align(8);\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nstruct Foo <Type> { Type a; }\nfn void f()\n{\n\tFoo{int} x @|noinit;\n\tx.a = 1;\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nalias Cb = fn void();\nfn void f()\n{\n\tCb c = fn void() @|inline {};\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f(int x @|unused) {}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\ntypedef Id @|constinit = int;\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nattrdef @Hot = @|inline;\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f(int x)\n{\n\tswitch (x) @|jump\n\t{\n\t\tdefault: break;\n\t}\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nextern fn void g() @|cname(\"gg\");\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f() @deprecated(\"x\") @|inline {}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nmacro int @m() => 1;\nfn void f()\n{\n\t@m() @|pure;\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn int g() => 1;\nfn void f()\n{\n\tint x = g() @|pure;\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nenum Ex : (String s) @|deprecated\n{\n\tA { \"x\" }\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nenum Ex : int @|deprecated\n{\n\tA\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nconst int X @|private = 1;\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nstruct Sx { int a; }\nint x @|private;\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nenum Ex { A, B }\nint x @|private;\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nstruct Foo <Type> { Type a; }\nfn Foo{int} g() @|inline => {};\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nstruct Sx\n\t@|packed\n{\n\tint a;\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f(int v)\n{\n\tswitch (v)\n\t{\n\t\tcase 1: int x @|noinit; x = 1;\n\t\tdefault: break;\n\t}\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nstruct Sx\n{\n\tint a;\n\tint b @|align(8);\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f(int a, int* b @|noalias) {}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nalias Cb = fn void(int);\nfn void f()\n{\n\tCb c = fn void(int x @|unused) {};\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nenum Ex : (String s)\n{\n\tA { \"x\" },\n\tB @|deprecated { \"y\" }\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\ninterface Ix { fn void m(); }\nstruct Sx (Ix) @|packed { int a; }\nfn void Sx.m(&self) @dynamic {}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfaultdef OOPS, BAD @|private;\n",
+		"module t @|private;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f()\n{\n\tint* p @|noinit;\n\tp = null;\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f()\n{\n\tint? p @|noinit;\n\tp = 1;\n}\n",
+		"module t;\nimport std::io;\nmacro bool @good(#x) => true;\nmacro void @act() {}\nfn void f()\n{\n\tint[2] p @|noinit;\n\tp[0] = 1;\n}\n",
+	};
+	String[*] wanted = { "noinit", "private", "align", "inline", "inline", "packed", "packed", "public", "deprecated", "pure", "private", "private", "private", "overlap", "optional", "inline", "inline", "builtin", "noinit", "align", "align", "noinit", "inline", "unused", "constinit", "inline", "jump", "cname", "inline", "pure", "pure", "deprecated", "deprecated", "private", "private", "private", "inline", "packed", "noinit", "align", "noalias", "unused", "deprecated", "packed", "private", "private", "noinit", "noinit", "noinit" };
+	foreach (i, src : srcs)
+	{
+		List{String} labels = bitstruct_hover_completion_test::labels_at(src);
+		assert(labels.contains(string::tformat("@%s", wanted[i])), "%s: %s", src, labels);
+		assert(!labels.contains("@good"), "%s: %s", src, labels);
+	}
+	// `@inline` is not a parameter attribute.
+	assert(!bitstruct_hover_completion_test::labels_at(srcs[23]).contains("@inline"));
+}
+
+fn void test_no_attributes_c3c_rejects_there() @test
+{
+	String[*] srcs = {
+		"module t;\nfn void f() @|inline {}\n",
+		"module t;\nstruct Sx @|packed { int a; }\n",
+		"module t;\nint g @|private;\n",
+		"module t;\nstruct Sx { int a @|align(8); }\n",
+	};
+	String[][*] rejected = {
+		{ "@extern", "@obfuscate", "@pure", "@safeinfer" },
+		{ "@structlike", "@obfuscate", "@simd" },
+		{ "@constinit", "@wasm", "@extern" },
+		{ "@noinit" },
+	};
+	foreach (i, src : srcs)
+	{
+		List{String} labels = bitstruct_hover_completion_test::labels_at(src);
+		assert(labels.len() > 0, "%s", src);
+		foreach (name : rejected[i]) assert(!labels.contains(name), "%s offered in %s", name, src);
+	}
+}
+
+fn void test_attributes_c3c_accepts_there() @test
+{
+	String[*] srcs = {
+		"module t @|private;\n",
+		"module t;\nenum Ex { A @|deprecated }\n",
+		"module t;\nstruct Sx { int a @|align(8); }\n",
+		"module t;\nenum Ex @|private { A }\n",
+		"module t;\nstruct Sx @|packed { int a; }\n",
+		"module t;\nfn void f() @|inline {}\n",
+		"module t;\nint g @|private;\n",
+	};
+	String[][*] accepted = {
+		{ "@benchmark", "@cname", "@export" },
+		{ "@feat", "@weak" },
+		{ "@nopadding" },
+		{ "@tag", "@unused", "@used", "@weak" },
+		{ "@weak" },
+		{ "@stackprobe", "@stackprotector", "@weaklink" },
+		{ "@weaklink" },
+	};
+	foreach (i, src : srcs)
+	{
+		List{String} labels = bitstruct_hover_completion_test::labels_at(src);
+		foreach (name : accepted[i]) assert(labels.contains(name), "%s missing in %s", name, src);
+	}
+}
+
+fn void test_if_attribute_only_where_not_deprecated() @test
+{
+	// c3c deprecates `@if` on top-level declarations that are not generic.
+	String[*] offered = {
+		"module t;\nfn void f()\n{\n\tint x @|if(true);\n\tx = 1;\n}\n",
+		"module t;\nfn void f()\n{\n\tstatic int x @|if(true);\n\tx = 1;\n}\n",
+		"module t;\nstruct Sx\n{\n\tint a @|if(true);\n}\n",
+		"module t;\nenum Ex\n{\n\tA @|if(true)\n}\n",
+		"module t;\ninterface Ix\n{\n\tfn void m() @|if(true);\n}\n",
+		"module t;\nstruct Foo <Type> @|if(true)\n{\n\tType a;\n}\nfn void main()\n{\n\tFoo{int} x;\n\tx.a = 1;\n}\n",
+		"module t;\nstruct Foo <Type>\n{\n\tType a;\n}\nfn void Foo.m(&self) @|if(true) {}\nfn void main()\n{\n\tFoo{int} x;\n\tx.m();\n}\n",
+		"module t;\nfn void main()\n{\n\tg::f{int}();\n}\nmodule t::g <Type>;\nfn void f() @|if(true) {}\n",
+		"module t;\nfn void main()\n{\n\tint y = g::v{int};\n}\nmodule t::g <Type>;\nint v @|if(true) = 1;\n",
+		"module t;\nfn void main()\n{\n\tg::Bar{int} b;\n\tb.m();\n}\nmodule t::g <Type>;\nstruct Bar\n{\n\tType a;\n}\nmodule t::g;\nfn void Bar.m(&self) @|if(true) {}\n",
+	};
+	String[*] not_offered = {
+		"module t;\nfn void f() @|inline {}\n",
+		"module t;\nstruct Sx @|packed\n{\n\tint a;\n}\n",
+		"module t;\nint g @|private;\n",
+		"module t @|private;\n",
+		"module t;\nstruct Sx\n{\n\tint a;\n}\nfn void Sx.m(&self) @|inline {}\n",
+		"module t;\nalias Cb = fn void();\nfn void main()\n{\n\tCb c = fn void() @|inline {};\n\tc();\n}\n",
+		"module t;\nenum Ex @|private\n{\n\tA\n}\n",
+	};
+	foreach (src : offered) assert(bitstruct_hover_completion_test::labels_at(src).contains("@if"), "%s", src);
+	foreach (src : not_offered)
+	{
+		List{String} labels = bitstruct_hover_completion_test::labels_at(src);
+		assert(labels.len() > 0 && !labels.contains("@if"), "%s: %s", src, labels);
+	}
+}
+
+fn void test_simd_after_vector_type() @test
+{
+	String[*] offered = {
+		"module t;\nalias Vec4 = int[<4>] @|simd;\n",
+		"module t;\nfn void f()\n{\n\tint[<4>] @|simd v;\n\tv[0] = 1;\n}\n",
+		"module t;\nstruct Sx\n{\n\tint[<4>] @|simd a;\n}\n",
+		"module t;\nfn void f(int[<4>] @|simd v) {}\n",
+		"module t;\nconst N = 4;\nalias Vec = int[<N>] @|simd;\n",
+		"module t;\nalias Vec = int[<0x8>] @|simd;\n",
+		"module t;\nfn int[<4>] @|simd f() => {};\n",
+		"module t;\nattrdef @Hot = @inline;\nfn void f() @Hot {}\nalias Vec4 = int[<4>] @|simd;\n",
+	};
+	// A @simd vector needs a fixed length that is a power of two.
+	String[*] not_offered = {
+		"module t;\nalias Vec3 = int[<3>] @|;\n",
+		"module t;\nfn void f()\n{\n\tint[<*>] @| v = { 1, 2 };\n}\n",
+	};
+	foreach (src : offered)
+	{
+		List{String} labels = bitstruct_hover_completion_test::labels_at(src);
+		assert(labels.len() == 1 && labels.contains("@simd"), "%s: %s", src, labels);
+	}
+	foreach (src : not_offered) assert(!bitstruct_hover_completion_test::labels_at(src).contains("@simd"), "%s", src);
+}
+
+fn void test_fault_attributes() @test
+{
+	String[*] srcs = {
+		"module t;\nfaultdef OOPS @|obfuscate, BAD;\nfn void main()\n{\n\tfault f = OOPS;\n\tfault g = BAD;\n\t(void)f;\n\t(void)g;\n}\n",
+		"module t;\nfaultdef OOPS, BAD @|obfuscate;\nfn void main()\n{\n\tfault f = OOPS;\n\tfault g = BAD;\n\t(void)f;\n\t(void)g;\n}\n",
+		"module t;\nexcuse OOPS @|obfuscate, BAD;\nfn void main()\n{\n\tfault f = OOPS;\n\tfault g = BAD;\n\t(void)f;\n\t(void)g;\n}\n",
+		"module t;\nexcuse\n{\n\tOOPS @|obfuscate,\n\tBAD\n}\nfn void main()\n{\n\tfault f = OOPS;\n\tfault g = BAD;\n\t(void)f;\n\t(void)g;\n}\n",
+	};
+	foreach (src : srcs)
+	{
+		List{String} labels = bitstruct_hover_completion_test::labels_at(src);
+		assert(labels.contains("@obfuscate") && labels.contains("@if") && labels.contains("@private"), "%s: %s", src, labels);
+		assert(!labels.contains("@align") && !labels.contains("@noinit"), "%s: %s", src, labels);
+	}
+}
+
+fn void test_contract_tags_for_the_declaration() @test
+{
+	String[*] srcs = {
+		"module t;\n<*\n @|param x : \"the x\"\n*>\nfn int f(int x) => x;\nfn void main()\n{\n\tf(1);\n}\n",
+		"module t;\n<*\n @param x : \"the x\"\n @|require x > 0\n*>\nfn int f(int x) => x;\nfn void main()\n{\n\tf(1);\n}\n",
+		"module t;\n<* Returns x.\n @|require x > 0\n*>\nfn int f(int x) => x;\nfn void main()\n{\n\tf(1);\n}\n",
+		"module t;\ninterface Ix\n{\n\t<*\n\t @|require x > 0\n\t*>\n\tfn int m(int x);\n}\nfn void main()\n{\n\tIx i = null;\n\t(void)i;\n}\n",
+		"module t;\n<*\n @|deprecated \"old\"\n*>\nstruct Sx\n{\n\tint a;\n}\nfn void main() @allow_deprecated\n{\n\tSx s;\n\ts.a = 1;\n}\n",
+		"module t;\n<*\n @|require $defined((Type){})\n*>\nstruct Sx <Type>\n{\n\tType a;\n}\nfn void main()\n{\n\tSx{int} s;\n\ts.a = 1;\n}\n",
+		"module t;\nfn void main()\n{\n\tg::f{int}();\n}\n<*\n @|require $defined((Type){})\n*>\nmodule t::g <Type>;\nfn void f() {}\n",
+		"module t;\nstruct Sx\n{\n\t<*\n\t @|deprecated \"old\"\n\t*>\n\tint a;\n}\nfn void main()\n{\n\tSx s;\n\ts.a = 1;\n}\n",
+		"module t;\n<*\n @|deprecated \"old\"\n*>\nalias Ax = int;\nfn void main() @allow_deprecated\n{\n\tAx a = 1;\n\t(void)a;\n}\n",
+		"module t;\n<*\n @|deprecated \"old\"\n*>\nint g;\nfn void main() @allow_deprecated\n{\n\tg = 1;\n}\n",
+	};
+	String[*] wanted = {
+		"@deprecated @ensure @param @pure @require @return @return?",
+		"@deprecated @ensure @param @pure @require @return @return?",
+		"@deprecated @ensure @param @pure @require @return @return?",
+		"@deprecated @ensure @param @pure @require @return @return?",
+		"@deprecated",
+		"@deprecated @require",
+		"@require",
+		"@deprecated @return",
+		"@deprecated @return",
+		"@deprecated",
+	};
+	foreach (i, src : srcs)
+	{
+		List{String} labels = bitstruct_hover_completion_test::labels_at(src);
+		sort::quicksort(labels.array_view());
+		test::eq(string::tjoin(labels.array_view(), " "), wanted[i]);
+	}
+}
+
+fn void test_variable_attributes_after_name() @test
+{
+	String[*] srcs = {
+		"module t;\nfn void f()\n{\n\tint x @noi|;\n}\n",
+		"module t;\nint x @noi|;\n",
+	};
+	foreach (src : srcs)
+	{
+		List{String} labels = bitstruct_hover_completion_test::labels_at(src);
+		assert(labels.contains("@noinit"), "%s", labels);
 	}
 }
 

@@ -30,7 +30,10 @@ enum AttributeTargetKind : char
 	PARAMETER,
 	CALL,
 	ATTRDEF,
-	SWITCH
+	SWITCH,
+	VECTOR_TYPE,
+	FAULT,
+	CONTRACT
 }
 
 enum LspAccessKind
@@ -423,8 +426,7 @@ fn bool is_type_position(Context* ctx)
 		{
 			if (stmt && stmt.range.touches(ctx.loc) && (stmt.kind == FN_DECL || stmt.kind == MACRO_DECL))
 			{
-				NullableNode body = stmt.kind == FN_DECL ? stmt.as(FnDecl).body : stmt.as(MacroDecl).body;
-				if (!body.contains(ctx.loc)) return true;
+				if (!stmt.fn_body().contains(ctx.loc)) return true;
 			}
 		}
 		// Elsewhere `(` opens a call, a cast or a group: values fit as well as types.
@@ -467,6 +469,10 @@ fn bool is_matching_target(AttributeTargetMask mask, AttributeTargetKind target)
 			return mask.is_call;
 		case SWITCH:
 			return mask.is_switch;
+		case VECTOR_TYPE:
+			return mask.is_vector_type;
+		case FAULT:
+			return mask.is_fault;
 		default:
 			return false;
 	}
@@ -595,10 +601,36 @@ fn void provide_builtin_attributes_for_target(Context* ctx, List{CompletionItem}
 {
 	String sort_prefix = "0001";
 
+	// c3c deprecates `@if` on top-level declarations that are not generic.
+	bool if_allowed = target == FIELD || target == ENUM_MEMBER || target == FAULT;
+	if (!if_allowed && target != MODULE)
+	{
+		if (try top = query::enclosing_top_level(ctx.sf, ctx.loc))
+		{
+			if (top.fn_body().contains(ctx.loc))
+			{
+				if_allowed = target == VARIABLE;
+			}
+			else if (top.kind == INTERFACE_DECL)
+			{
+				if_allowed = target == FUNCTION;
+			}
+			else
+			{
+				if_allowed = query::is_generic_decl(ctx.ws.ctx, top);
+				if (try receiver = cursor::raw_type_identifier(query::receiver_type_expr(top)) && try type = query::find_type_node_in_context(ctx.ws.ctx, ctx.sf, receiver, ctx.loc))
+				{
+					if_allowed = if_allowed || query::is_generic_decl(ctx.ws.ctx, type);
+				}
+			}
+		}
+	}
+
 	foreach (attr : AttributeKind::values)
 	{
 		if (attr == AttributeKind.NONE) continue;
 		if (!is_matching_target(attr.targets, target)) continue;
+		if (attr == IF && !if_allowed) continue;
 		if (!fuzzy_match(attr.str, ctx.prefix)) continue;
 
 		String bare = attr.str[1..];
@@ -618,6 +650,58 @@ fn void provide_builtin_attributes_for_target(Context* ctx, List{CompletionItem}
 			.data = "property"
 		}
 		);
+	}
+}
+
+<*
+ The contract tags c3c accepts before the declaration that follows the contract.
+*>
+fn void provide_contract_tags(Context* ctx, List{CompletionItem}* items) @local
+{
+	Token[] tokens = ctx.sf.lexer.tokens.array_view();
+	sz end = utils::tokens_before(ctx.sf, ctx.offset);
+	sz start = end - 1;
+	while (start > 0 && tokens[start].kind != DOCS_START) start--;
+	while (end < tokens.len && tokens[end].kind != DOCS_END && tokens[end].kind != EOF) end++;
+	sz decl = end + 1;
+	if (decl < tokens.len && tokens[decl].kind == EXTERN) decl++;
+	TokenKind kind = decl < tokens.len && tokens[end].kind == DOCS_END ? tokens[decl].kind : EOF;
+	bool generic = decl + 2 < tokens.len && tokens[decl + 2].kind == LESS;
+	if (kind == MODULE)
+	{
+		for (sz i = decl; i < tokens.len && tokens[i].kind != EOS && !generic; i++) generic = tokens[i].kind == LESS;
+	}
+	// A member, enum value or fault: the contract is inside its declaration.
+	bool element;
+	if (try top = query::enclosing_top_level(ctx.sf, ctx.loc) && top.range.start.before(tokens[start].range.start))
+	{
+		element = top.kind == STRUCT_DECL || top.kind == ENUM_DECL || top.kind == FAULTDEF_DECL;
+	}
+
+	// Functions and macros take every tag, and so does a contract not yet closed.
+	bool all = kind == FN || kind == MACRO || kind == EOF;
+	bool require = generic;
+	bool returns = element || (!generic && (kind == MODULE || kind == ALIAS));
+	bool deprecated = element || (kind != MODULE && (!generic || kind != ALIAS));
+	foreach (tag : DocTag::values)
+	{
+		switch (tag)
+		{
+			case REQUIRE: if (!all && !require) continue;
+			case RETURN: if (!all && !returns) continue;
+			case DEPRECATED: if (!all && !deprecated) continue;
+			default: if (!all) continue;
+		}
+		String label = string::tformat("@%s", tag.name);
+		if (!fuzzy_match(label, ctx.prefix)) continue;
+		items.push({
+			.label = label,
+			.kind = KEYWORD,
+			.detail = "contract tag",
+			.documentation = { .kind = MARKDOWN, .value = string::tformat("```c3\n%s\n```\n\n%s", tag.syntax, tag.doc) },
+			.insertText = ctx.prefix.starts_with("@") ? tag.name : label,
+			.filterText = tag.name,
+		});
 	}
 }
 
@@ -2229,147 +2313,227 @@ fn bool detect_attribute_context(Context* ctx, Location loc, AttributeTargetKind
 	if (!ctx || !ctx.sf || ctx.offset == 0 || ctx.offset > ctx.sf.content.len) return false;
 
 	bool has_at_prefix = ctx.prefix.starts_with("@");
-	bool has_at_char = !has_at_prefix && ctx.prefix.len == 0 && ctx.offset > 0 && ctx.sf.content[ctx.offset - 1] == '@';
+	bool has_at_char = !has_at_prefix && ctx.prefix.len == 0 && ctx.sf.content[ctx.offset - 1] == '@';
 	if (!has_at_prefix && !has_at_char) return false;
 
 	sz at_pos = has_at_prefix ? (ctx.offset - ctx.prefix.len) : (ctx.offset - 1);
+	Token[] tokens = ctx.sf.lexer.tokens.array_view();
+	sz at = utils::tokens_before(ctx.sf, at_pos);
+	if (at >= tokens.len || utils::token_offset(ctx.sf.content, tokens[at]) != at_pos) return false;
 
-	sz stmt_start = at_pos;
-	while (stmt_start > 0 && ctx.sf.content[stmt_start - 1] != '\n' && ctx.sf.content[stmt_start - 1] != ';' && ctx.sf.content[stmt_start - 1] != '{' && ctx.sf.content[stmt_start - 1] != '}')
+	// Inside a contract, an `@` that starts a line begins a tag.
+	sz docs = at - 1;
+	while (docs >= 0 && tokens[docs].kind != DOCS_START && tokens[docs].kind != DOCS_END) docs--;
+	if (docs >= 0 && tokens[docs].kind == DOCS_START)
 	{
-		stmt_start--;
+		Token prev = tokens[at - 1];
+		if (prev.kind == DOCS_START || prev.kind == DOCS_TEXT || prev.range.end.line < tokens[at].range.start.line)
+		{
+			*out_target = CONTRACT;
+			return true;
+		}
 	}
 
-	String before_at = ctx.sf.content[stmt_start : at_pos - stmt_start].trim();
-	if (before_at.contains("=>")) return false;
+	AttributeTargetKind target = attribute_target(ctx, loc, tokens, at);
+	if (target == NONE) return false;
+	*out_target = target;
+	return true;
+}
 
-	if (try first_at = before_at.index_of_char('@'))
-	{
-		before_at = before_at[:first_at].trim();
-	}
+<*
+ Whether the `{` at `open` starts generic arguments, as in `List{int}`, rather than a body, as
+ in `struct Foo {` or `enum Ex : Base {`.
+*>
+fn bool is_generic_args(Token[] tokens, sz open) @local
+{
+	if (open == 0) return false;
+	TokenKind before = tokens[open - 1].kind;
+	if (before != TYPE_IDENT && before != IDENT) return false;
+	if (open == 1) return true;
+	Token head = tokens[open - 2];
+	return head.kind != COLON && !constants::is_type_decl_keyword(head.value);
+}
 
-	String scan_word = before_at;
-	if (scan_word.starts_with("extern ") || scan_word.starts_with("extern\t"))
+<*
+ Whether the `(` at `open` starts the parameters of a function, a macro or a function type.
+*>
+fn bool is_parameter_list(Token[] tokens, sz open) @local
+{
+	for (sz i = open - 1; i >= 0; i--)
 	{
-		scan_word = scan_word[7..].trim_left();
-	}
-	sz kw_end = 0;
-	while (kw_end < scan_word.len && lexer::is_ident(scan_word[kw_end])) kw_end++;
-	String first_kw = scan_word[:kw_end];
-
-	switch (first_kw)
-	{
-		case "import":
-			*out_target = IMPORT;
-			return true;
-		case "module":
-			*out_target = MODULE;
-			return true;
-		case "attrmacro":
-		case "attrdef":
-			*out_target = ATTRDEF;
-			return true;
-		case "switch":
-			*out_target = SWITCH;
-			return true;
-		case "fn":
-		case "macro":
-			*out_target = FUNCTION;
-			return true;
-		case "enum":
-		case "constdef":
-		case "constset":
-			*out_target = ENUM;
-			return true;
-		default:
-			if (constants::is_type_decl_keyword(first_kw))
-			{
-				*out_target = TYPE;
+		TokenKind kind = tokens[i].kind;
+		switch
+		{
+			case kind == FN || kind == MACRO:
 				return true;
+			case kind == RBRACE:
+				sz brace = utils::matching_open(tokens, i);
+				if (brace < 0 || !is_generic_args(tokens, brace)) return false;
+				i = brace;
+			case kind.is_identifier() || kind.is_base_type() || kind.is_int_literal():
+				break;
+			case kind == DOT || kind == SCOPE || kind == ASTERISK || kind == QUESTION:
+			case kind == LBRACKET || kind == RBRACKET || kind == LVEC || kind == RVEC:
+				break;
+			default:
+				return false;
+		}
+	}
+	return false;
+}
+
+<*
+ Target of the attributes written at the `@` token `at`, or NONE where an expression goes:
+ `bool r = !@ok(v)`, `switch (@f(x))`, `const X @private = @f()`.
+*>
+fn AttributeTargetKind attribute_target(Context* ctx, Location loc, Token[] tokens, sz at) @local
+{
+	// The start of the statement, or of the `(` or `[` the `@` is in.
+	sz head = 0;
+	sz open = -1;
+	bool after_eq;
+	for LOOP: (sz i = at - 1; i >= 0; i--)
+	{
+		Token t = tokens[i];
+		switch (t.kind)
+		{
+			case RPAREN:
+			case RBRACKET:
+				i = utils::matching_open(tokens, i);
+			case RBRACE:
+				sz brace = utils::matching_open(tokens, i);
+				if (brace < 0 || !is_generic_args(tokens, brace))
+				{
+					head = i + 1;
+					break LOOP;
+				}
+				i = brace;
+			case LPAREN:
+			case LBRACKET:
+				open = i;
+				head = i + 1;
+				break LOOP;
+			case COLON:
+				// The base type of `enum Ex : int` continues the declaration.
+				if (i >= 2 && tokens[i - 1].kind == TYPE_IDENT && constants::is_type_decl_keyword(tokens[i - 2].value)) break;
+				head = i + 1;
+				break LOOP;
+			case EQ:
+				after_eq = true;
+			case LBRACE:
+			case EOS:
+			case DOCS_START:
+			case DOCS_TEXT:
+			case DOCS_END:
+				head = i + 1;
+				break LOOP;
+			default:
+				// These start a statement even when the one before lacks its `;`; `fn` also starts lambdas.
+				if (t.kind == FN || !(Keyword::lookup_field(name, t.value).flags.is_top_level ?? false)) break;
+				head = i;
+				break LOOP;
+		}
+	}
+	if (head < at && tokens[head].kind == EXTERN) head++;
+	String head_word = head < at ? tokens[head].value : "";
+	if (open < 0 && head_word == "attrdef") return ATTRDEF;
+	if (at == 0) return NONE;
+
+	AttributeTargetKind decl_target = NONE;
+	if (open < 0)
+	{
+		switch (head_word)
+		{
+			case "import": decl_target = IMPORT;
+			case "module": decl_target = MODULE;
+			case "fn":
+			case "macro": decl_target = FUNCTION;
+			case "enum":
+			case "constdef":
+			case "constset": decl_target = ENUM;
+			case "faultdef":
+			case "excuse": decl_target = FAULT;
+			default: if (constants::is_type_decl_keyword(head_word)) decl_target = TYPE;
+		}
+	}
+
+	Token prev = tokens[at - 1];
+	switch (prev.kind)
+	{
+		case RVEC:
+			// Only `@simd` follows a vector type; its length must be fixed and a power of two.
+			sz lvec = at - 2;
+			while (lvec >= 0 && tokens[lvec].kind != LVEC) lvec--;
+			if (lvec < 0) return NONE;
+			if (lvec + 2 == at - 1)
+			{
+				Token len = tokens[lvec + 1];
+				if (len.kind == ASTERISK) return NONE;
+				if (try n = len.value.to_long() && (n <= 0 || (n & (n - 1)) != 0)) return NONE;
 			}
+			return VECTOR_TYPE;
+		case RPAREN:
+			sz paren = utils::matching_open(tokens, at - 1);
+			if (paren <= 0) return NONE;
+			if (is_parameter_list(tokens, paren)) return FUNCTION;
+			TokenKind callee = tokens[paren - 1].kind;
+			switch
+			{
+				case callee == AT_IDENT || callee == AT_TYPE_IDENT:
+					// An attribute's arguments, or a macro call.
+					AttributeTargetKind target = attribute_target(ctx, loc, tokens, paren - 1);
+					return target != NONE ? target : CALL;
+				case callee == SWITCH:
+					return SWITCH;
+				case decl_target != NONE:
+					return decl_target;
+				case callee.is_identifier() || callee == RPAREN || callee == RBRACKET || callee == RBRACE:
+					return CALL;
+				default:
+					// A cast, a group or a statement head such as `if (x)`.
+					return NONE;
+			}
+		case AT_IDENT:
+		case AT_TYPE_IDENT:
+			AttributeTargetKind target = attribute_target(ctx, loc, tokens, at - 1);
+			if (target != NONE) return target;
+		default:
 			break;
 	}
 
-	if (before_at.ends_with(")"))
+	// Declarations: attributes follow the name, before any `=`.
+	bool is_name = prev.kind.is_identifier();
+	if (after_eq || !(is_name || prev.kind.is_base_type() || prev.kind == GREATER)) return NONE;
+	if (open >= 0)
 	{
-		int pdepth = 1;
-		sz p = before_at.len - 1;
-		while (p > 0 && pdepth > 0)
-		{
-			p--;
-			if (before_at[p] == ')')
-			{
-				pdepth++;
-			}
-			else if (before_at[p] == '(')
-			{
-				pdepth--;
-			}
-		}
-		if (pdepth == 0)
-		{
-			sz callee_end = p;
-			while (callee_end > 0 && (before_at[callee_end - 1] == ' ' || before_at[callee_end - 1] == '\t')) callee_end--;
-			sz callee_start = callee_end;
-			while (callee_start > 0 && (lexer::is_ident(before_at[callee_start - 1]) || before_at[callee_start - 1] == ':')) callee_start--;
-			String callee = before_at[callee_start : callee_end - callee_start].trim();
-			// Only a call takes attributes after `)`; a cast, a group or a statement
-			// head such as `if (x)` is followed by an expression or a statement.
-			if (!callee.len || constants::is_keyword(callee)) return false;
-			*out_target = CALL;
-			return true;
-		}
+		return is_name && tokens[open].kind == LPAREN && is_parameter_list(tokens, open) ? PARAMETER : NONE;
 	}
+	if (decl_target != NONE) return decl_target;
+	// A guess from `Type name`, which incomplete lines without `;` would fake across lines.
+	if (!is_name || prev.range.end.line != tokens[at].range.start.line) return NONE;
 
 	if (loc.line >= 0)
 	{
 		foreach (stmt : ctx.sf.ast.statements)
 		{
-			if (stmt && stmt.range.contains(loc))
-			{
-				switch (stmt.kind)
-				{
-					case STRUCT_DECL:
-						*out_target = FIELD;
-						return true;
-					case ENUM_DECL:
-						*out_target = ENUM_MEMBER;
-						return true;
-					case FN_DECL:
-					case MACRO_DECL:
-						{
-							NullableNode body = stmt.kind == FN_DECL ? stmt.as(FnDecl).body : stmt.as(MacroDecl).body;
-							if (!body.contains(loc))
-							{
-								*out_target = FUNCTION;
-								return true;
-							}
-
-							if (before_at.len > 0 && !before_at.ends_with("=") && !before_at.ends_with("{") && !before_at.ends_with(";"))
-							{
-								String[] words = before_at.tsplit(" ");
-								if (words.len >= 2 || before_at.starts_with("var ") || before_at.starts_with("const ") || before_at.starts_with("tlocal ") || before_at.starts_with("static "))
-								{
-									*out_target = VARIABLE;
-									return true;
-								}
-							}
-							return false;
-						}
-					default:
-						break;
-				}
-			}
+			if (!stmt || !stmt.range.contains(loc)) continue;
+			if (stmt.kind == STRUCT_DECL) return FIELD;
+			if (stmt.kind == ENUM_DECL) return ENUM_MEMBER;
+			if (stmt.kind == FAULTDEF_DECL) return FAULT;
 		}
 	}
 
-	if (before_at.len > 0 && !before_at.ends_with("=") && !before_at.ends_with("{"))
+	if (at - 1 <= head) return NONE;
+	TokenKind type_end = tokens[at - 2].kind;
+	switch
 	{
-		*out_target = VARIABLE;
-		return true;
+		case type_end == TYPE_IDENT || type_end == CT_TYPE_IDENT || type_end.is_base_type():
+		case type_end == ASTERISK || type_end == QUESTION || type_end == RBRACKET || type_end == RVEC || type_end == RBRACE:
+		case type_end == CONST || type_end == STATIC || type_end == TLOCAL || type_end == VAR:
+			return VARIABLE;
+		default:
+			return NONE;
 	}
-
-	return false;
 }
 
 <*
@@ -3129,10 +3293,14 @@ fn CompletionItem[]? collect(LspProject* project, Uri uri, LspPosition pos, Comp
 	{
 		provide_labels(&ctx, &items, loc, jump);
 	}
+	else if (ctx.scope == ATTRIBUTE && ctx.attr_target == CONTRACT)
+	{
+		provide_contract_tags(&ctx, &items);
+	}
 	else if (ctx.scope == ATTRIBUTE)
 	{
 		provide_builtin_attributes_for_target(&ctx, &items, ctx.attr_target);
-		if (ctx.attr_target != IMPORT && ctx.attr_target != MODULE && ctx.attr_target != CALL && ctx.attr_target != SWITCH && ctx.attr_target != ATTRDEF)
+		if (ctx.attr_target != IMPORT && ctx.attr_target != MODULE && ctx.attr_target != CALL && ctx.attr_target != SWITCH && ctx.attr_target != ATTRDEF && ctx.attr_target != VECTOR_TYPE)
 		{
 			provide_attrmacros(&ctx, &items);
 		}
