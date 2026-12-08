@@ -635,6 +635,11 @@ fn bool attach_contract(ParseContext* ctx, Node* node, Node* contract)
 			AliasDecl* ad = node.as(AliasDecl);
 			ad.contract.set(contract);
 		case FEATDEF_DECL:
+			ContractDecl* cd = contract.as(ContractDecl);
+			if (cd.requires.len || cd.ensures.len || cd.params.len || cd.is_pure)
+			{
+				diagnostics::error(ctx.context, contract.range, "Contracts are only used for modules, functions and macros.");
+			}
 			node.as(FeatdefDecl).contract.set(contract);
 		case TYPEDEF_DECL:
 			TypedefDecl* td = node.as(TypedefDecl);

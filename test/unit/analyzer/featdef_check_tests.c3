@@ -7,40 +7,59 @@ fn void featdef_errors_like_c3c() @test
 {
 	String[] sources = {
 		"module t;\n$featdef LINUX;\n",
-		"module t;\n$featdef B default true;\n$featdef B;\n",
-		"module t;\n$featdef B = LINUX;\n$featdef B = WIN32;\n",
+		"module t;\n$featdef B;\n$featdef B = WIN32;\n",
+		"module t;\n$featdef B = WIN32;\n$featdef B;\n",
+		"module t;\n$featdef B = LINUX;\n$featdef B = LINUX;\n",
 		"module t;\n$featdef A = B;\n",
 		"module t;\n$featdef A = B;\n$featdef B = A;\n",
 		"module t;\n$featdef A = true;\n",
 		"module t;\n$featdef B;\n$featdef A = B && B;\n",
 		"module t;\n$featdef B;\n$featdef A = ~B;\n",
+		"module t;\n<* @require true *>\n$featdef A;\n",
+		"module t;\n<*\n @param x : \"x\"\n*>\n$featdef A;\n",
+		"module t;\n<* @pure *>\n$featdef A;\n",
+		"module t;\n$featdef B = @feat(WIN32);\n$featdef B;\n",
 	};
 	String[] messages = {
 		"'LINUX' is a built-in feature and cannot be redeclared.",
-		"'B' was already declared with a different default.",
-		"'B' was already declared with a different default.",
+		"'B' was already declared, and derived $featdefs may only be declared once.",
+		"'B' was already declared, and derived $featdefs may only be declared once.",
+		"'B' was already declared, and derived $featdefs may only be declared once.",
 		"'B' is not a defined feature.",
 		"The default of feature 'A' depends on itself.",
-		"A derived feature may only refer to other features, use 'default true' or 'default false' for a constant.",
+		"A derived feature may only refer to other features.",
 		"Only feature names, '!', '&', '|' and '( )' are allowed in a derived feature.",
 		"Only feature names, '!', '&', '|' and '( )' are allowed in a derived feature.",
+		"Contracts are only used for modules, functions and macros.",
+		"Contracts are only used for modules, functions and macros.",
+		"Contracts are only used for modules, functions and macros.",
+		"'B' was already declared, and derived $featdefs may only be declared once.",
 	};
-	Location[] starts = { { 1, 9 }, { 2, 9 }, { 2, 9 }, { 1, 13 }, { 1, 9 }, { 1, 13 }, { 2, 13 }, { 2, 13 } };
+	Location[] starts = { { 1, 9 }, { 2, 9 }, { 2, 9 }, { 2, 9 }, { 1, 13 }, { 1, 9 }, { 1, 13 }, { 2, 13 }, { 2, 13 }, { 1, 0 }, { 1, 0 }, { 1, 0 }, { 2, 9 } };
 	foreach (i, src : sources)
 	{
 		Diag[] errs = diag_capture::errors_for(src);
-		assert(errs.len >= 1, "%s: no errors", src);
+		assert(errs.len == 1, "%s: %s", src, errs);
 		test::eq(errs[0].message, messages[i]);
 		test::eq(errs[0].range.start, starts[i]);
 	}
 }
 
+fn void featdef_redeclaration_notes_the_first() @test
+{
+	Diag[] notes = diag_capture::diagnostics_for("module t;\n$featdef B;\n$featdef B = WIN32;\n", NOTE);
+	test::eq(notes.len, 1);
+	test::eq(notes[0].message, "The previous declaration was here.");
+	test::eq(notes[0].range.start, (Location){ 1, 9 });
+}
+
 fn void valid_featdefs_have_no_errors() @test
 {
 	String[] sources = {
-		"module t;\n$featdef ON default true;\n$featdef OFF default false;\n$featdef PLAIN;\n$featdef ON default true;\n$featdef OFF;\n$featdef BOTH = ON & !OFF & !PLAIN;\n",
-		"module t;\n$featdef B;\n$featdef A = (B);\n$featdef A = (B);\n",
+		"module t;\n$featdef PLAIN;\n$featdef PLAIN;\nmodule t2;\n$featdef PLAIN;\n$featdef BOTH = !PLAIN & (LINUX | !LINUX);\n",
 		"module t;\n$featdef A = B | LINUX;\n$featdef B;\n",
+		"module t;\n<* Docs only.\n @return \"x\"\n @deprecated *>\n$featdef A;\n",
+		"module t;\n$featdef NATIVE_F128;\n",
 	};
 	foreach (src : sources)
 	{
@@ -69,7 +88,7 @@ fn void derived_feature_set_for_the_build_is_an_error() @test
 	String src = "module t;\n$featdef B;\n$featdef A = B;\n";
 	Diag[] errs = diag_capture::diagnostics_for(src, ERROR, { "A" });
 	test::eq(errs.len, 1);
-	test::eq(errs[0].message, "'A' is a derived feature (declared with '=') and cannot be set with '-D' or the project 'features'.");
+	test::eq(errs[0].message, "'A' is a derived feature (declared with '=') and cannot be set with '-D' or added as a project 'feature'.");
 	test::eq(errs[0].range.start, (Location){ 2, 9 });
 	test::eq(diag_capture::diagnostics_for(src, ERROR, { "B" }).len, 0);
 }
@@ -101,5 +120,5 @@ fn void invalid_feature_lists_reported_where_c3c_evaluates_them() @test
 		test::eq(errs[0].range.start, starts[i]);
 	}
 	// Like c3c, alternatives after one that holds are not evaluated.
-	test::eq(diag_capture::errors_for("module t;\n$featdef ON default true;\nfn void a() @feat(ON, ~MACOS) {}\n").len, 0);
+	test::eq(diag_capture::errors_for("module t;\n$featdef ON = LINUX | !LINUX;\nfn void a() @feat(ON, ~MACOS) {}\n").len, 0);
 }

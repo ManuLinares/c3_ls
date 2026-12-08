@@ -228,7 +228,7 @@ fn void lambda_with_generic_return_type() @test
 
 fn void featdef_forms_parse() @test
 {
-	String src = "module t;\n$featdef ON default true;\n$featdef OFF default false;\n$featdef PLAIN;\n$featdef ON default true;\n$featdef OFF;\n<* Both *>\n$featdef BOTH = ON & !OFF & !PLAIN;\nfn void main()\n{\n\t$assert $feat(ON);\n\t$assert !$feat(OFF);\n\t$assert $feat(BOTH);\n}\n";
+	String src = "module t;\n$featdef ON = LINUX | !LINUX;\n$featdef OFF;\n$featdef PLAIN;\n$featdef OFF;\n<* Both *>\n$featdef BOTH = ON & !OFF & !PLAIN;\nfn void main()\n{\n\t$assert $feat(ON);\n\t$assert !$feat(OFF);\n\t$assert $feat(BOTH);\n}\n";
 	Diag[] errs = diag_capture::errors_for(src);
 	assert(errs.len == 0, "%s", errs.len ? errs[0].message : "");
 }
@@ -237,19 +237,19 @@ fn void featdef_syntax_errors_like_c3c() @test
 {
 	String[] sources = {
 		"module t;\n$featdef foo;\n",
-		"module t;\n$featdef A default 1;\n",
+		"module t;\n$featdef A default true;\n",
 		"module t;\nfn void main()\n{\n\t$featdef A;\n}\n",
 	};
 	String[] messages = {
 		"Expected a feature name, like '$featdef MY_FEATURE;'.",
-		"Expected 'true' or 'false' after 'default'.",
+		"Expected ';'.",
 		"$featdef is only valid at the top level.",
 	};
-	Location[] starts = { { 1, 9 }, { 1, 19 }, { 3, 1 } };
+	Location[] starts = { { 1, 9 }, { 1, 10 }, { 3, 1 } };
 	foreach (i, src : sources)
 	{
 		Diag[] errs = diag_capture::errors_for(src);
-		assert(errs.len >= 1, "%s: no errors", src);
+		assert(errs.len == 1, "%s: %s", src, errs);
 		test::eq(errs[0].message, messages[i]);
 		test::eq(errs[0].range.start, starts[i]);
 	}

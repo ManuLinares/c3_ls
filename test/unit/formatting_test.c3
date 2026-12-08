@@ -202,10 +202,10 @@ fn void test_format_featdef_keeps_its_name_apart()
 
 	Uri doc_uri = uri::from_file_path(mem, "/virtual/fmt.c3");
 	defer doc_uri.free();
-	String source = "module app;\n$featdef  A ;\n$featdef B default true;\n$featdef C = A&!B;\n";
+	String source = "module app;\n$featdef  A ;\n$featdef B=A ;\n$featdef C = A&!B;\n";
 	proj.workspace.process_file("/virtual/fmt.c3", source);
 
 	FormattingOptions options = { .tab_size = 4, .insert_spaces = false, .insert_final_newline = true };
 	TextEdit[] edits = formatting::format_document(&proj, doc_uri, options)!!;
-	test::eq(formatting::apply_text_edits(tmem, source, edits), "module app;\n$featdef A;\n$featdef B default true;\n$featdef C = A & !B;\n");
+	test::eq(formatting::apply_text_edits(tmem, source, edits), "module app;\n$featdef A;\n$featdef B = A;\n$featdef C = A & !B;\n");
 }

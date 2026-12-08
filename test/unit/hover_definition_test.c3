@@ -1277,7 +1277,7 @@ fn void test_hover_and_definition_of_features()
 	proj.init(mem);
 	defer proj.free();
 
-	proj.workspace.process_file("/virtual/env.c3", "module std::core::env;\n<* Enable the thing *>\n$featdef SAME;\n$featdef ON default true;\n$featdef BOTH = SAME & ON;\n");
+	proj.workspace.process_file("/virtual/env.c3", "module std::core::env;\n<* Enable the thing *>\n$featdef SAME;\n$featdef ON = LINUX;\n$featdef BOTH = SAME & ON;\n");
 	proj.workspace.process_file("/virtual/feat.c3", "module t;\nconst SAME = 1;\nfn void f() @feat(SAME) {}\nfn void main() { $if $feat(BOTH): $endif }\nfn void g() @feat(LINUX | ON) {}\n");
 	Uri env_uri = uri::from_file_path(mem, "/virtual/env.c3");
 	defer env_uri.free();
@@ -1286,7 +1286,7 @@ fn void test_hover_and_definition_of_features()
 
 	test::eq(hover::hover(&proj, doc_uri, { 2, 19 })!!, "```c3\n$featdef SAME\n```\n\nEnable the thing");
 	test::eq(hover::hover(&proj, doc_uri, { 3, 28 })!!, "```c3\n$featdef BOTH = SAME & ON\n```");
-	test::eq(hover::hover(&proj, doc_uri, { 4, 28 })!!, "```c3\n$featdef ON default true\n```");
+	test::eq(hover::hover(&proj, doc_uri, { 4, 28 })!!, "```c3\n$featdef ON = LINUX\n```");
 	test::eq(hover::hover(&proj, doc_uri, { 4, 20 })!!, "```c3\nLINUX\n```\n\nSet for Linux targets when linking libc (`--link-libc=yes`).");
 
 	LspLocation[] locs = definition::goto_definition(&proj, doc_uri, { 2, 19 })!!;

@@ -39,9 +39,9 @@ fn void expressions_c3c_rejects_never_hold() @test
 	assert(!enabled("module m;\nfn void f() @feat(LINUX | -WIN32) {}\n", "f", &LINUX), "an invalid part fails the list");
 }
 
-const String FEATDEFS = "module m;\n$featdef ON default true;\n$featdef OFF default false;\n$featdef PLAIN;\n$featdef BOTH = ON & !OFF & !PLAIN;\n$featdef ON_LINUX = LINUX & ON;\nfn void on() @feat(ON) {}\nfn void off() @feat(OFF) {}\nfn void plain() @feat(PLAIN) {}\nfn void both() @feat(BOTH) {}\nfn void on_linux() @feat(ON_LINUX) {}\n";
+const String FEATDEFS = "module m;\n$featdef ON = LINUX | !LINUX;\n$featdef OFF;\n$featdef PLAIN;\n$featdef BOTH = ON & !OFF & !PLAIN;\n$featdef ON_LINUX = LINUX & ON;\nfn void on() @feat(ON) {}\nfn void off() @feat(OFF) {}\nfn void plain() @feat(PLAIN) {}\nfn void both() @feat(BOTH) {}\nfn void on_linux() @feat(ON_LINUX) {}\n";
 
-fn void featdef_defaults_and_derived_features_hold_like_c3c() @test
+fn void declared_features_are_off_and_derived_ones_evaluated_like_c3c() @test
 {
 	assert(enabled(FEATDEFS, "on", &LINUX));
 	assert(!enabled(FEATDEFS, "off", &LINUX));
@@ -68,7 +68,7 @@ fn void featdef_of_another_file_counts_until_removed() @test
 	LspProject proj;
 	proj.init(mem);
 	defer proj.free();
-	proj.workspace.process_file("/virtual/defs.c3", "module defs;\n$featdef ON default true;\n");
+	proj.workspace.process_file("/virtual/defs.c3", "module defs;\n$featdef ON = LINUX;\n");
 	proj.workspace.process_file("/virtual/use.c3", "module use;\nfn void f() @feat(ON) {}\n");
 	SourceFile* sf = proj.workspace.get_source_file_by_path("/virtual/use.c3")!!;
 	Node* f = sf.ast.statements[1];

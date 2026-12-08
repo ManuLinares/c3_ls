@@ -37,8 +37,8 @@ fn void push_feat_attributes(Node* owner, List{AttributeDecl*}* out) @local
 }
 
 <*
- Whether `feature` is in `features`, enabled for code in `caller`, or on by
- its `$featdef`: its default, or the value of its feature list when derived.
+ Whether `feature` is in `features`, enabled for code in `caller`, or derived
+ by its `$featdef` from features that hold.
  `resolving` holds the derived features being evaluated; a cycle never holds.
 *>
 fn bool has_feature(AnalyzerContext* context, String[] features, SourceFile* caller, String feature, List{String}* resolving = null)
@@ -48,7 +48,7 @@ fn bool has_feature(AnalyzerContext* context, String[] features, SourceFile* cal
 	if (catch def) return false;
 	FeatdefDecl* fd = def.as(FeatdefDecl);
 	Node*? value = fd.value.get();
-	if (catch value) return fd.default_on;
+	if (catch value) return false;
 	List{String} chain;
 	if (!resolving)
 	{
@@ -64,7 +64,7 @@ fn bool has_feature(AnalyzerContext* context, String[] features, SourceFile* cal
 faultdef NOT_A_FEATURE_LIST;
 
 <*
- The first `$featdef` of `name`; later ones must declare it the same way.
+ The first `$featdef` of `name`.
 *>
 fn Node*? featdef_of(AnalyzerContext* context, String name)
 {

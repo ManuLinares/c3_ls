@@ -134,25 +134,45 @@ fn void check_featdef(AnalyzerContext* context, FeatdefDecl* fd) @local
 		diagnostics::error(context, name.range, "'%s' is a built-in feature and cannot be redeclared.", name.text);
 		return;
 	}
-	Node*? first = query::featdef_of(context, name.text);
-	if (try first && first != fd && !same_featdef(first.as(FeatdefDecl), fd))
+	// Like c3c, a derived feature declared more than once is reported on its
+	// later declarations and not evaluated.
+	bool redeclared;
+	for (FeatureInfo* info = context.registry.features.get(name.text) ?? null; info; info = info.next)
 	{
-		diagnostics::error(context, name.range, "'%s' was already declared with a different default.", name.text);
+		if (info.node != fd && (@ok(info.node.as(FeatdefDecl).value.get()) || @ok(fd.value.get()))) redeclared = true;
+	}
+	if (redeclared)
+	{
+		Node* first = query::featdef_of(context, name.text)!!;
+		if (first == fd) return;
+		diagnostics::error(context, name.range, "'%s' was already declared, and derived $featdefs may only be declared once.", name.text);
+		if ((source_file::file_of(context, first) ?? null) == context.current_source_file)
+		{
+			diagnostics::diagnose(context, first.as(FeatdefDecl).name.get().range ?? first.range, NOTE, "The previous declaration was here.");
+		}
 		return;
 	}
 	Node*? value = fd.value.get();
 	if (catch value) return;
 	if (array::contains(context::features_of(context, context.current_source_file), name.text))
 	{
-		diagnostics::error(context, name.range, "'%s' is a derived feature (declared with '=') and cannot be set with '-D' or the project 'features'.", name.text);
+		diagnostics::error(context, name.range, "'%s' is a derived feature (declared with '=') and cannot be set with '-D' or added as a project 'feature'.", name.text);
 	}
 	if (!check_derivation(context, value)) return;
 	List{String} seen;
 	seen.tinit();
-	if (derives_from(context, value, name.text, &seen))
+	if (!derives_from(context, value, name.text, &seen)) return;
+	// Like c3c, a cycle is reported once: on the first of its features declared in this file.
+	foreach (feature : seen)
 	{
-		diagnostics::error(context, name.range, "The default of feature '%s' depends on itself.", name.text);
+		Node*? def = query::featdef_of(context, feature);
+		if (catch def) continue;
+		if (def == fd || (source_file::file_of(context, def) ?? null) != context.current_source_file || !def.range.start.before(fd.range.start)) continue;
+		List{String} back;
+		back.tinit();
+		if (derives_from(context, def.as(FeatdefDecl).value.get() ?? null, name.text, &back)) return;
 	}
+	diagnostics::error(context, name.range, "The default of feature '%s' depends on itself.", name.text);
 }
 
 <*
@@ -182,7 +202,7 @@ fn bool check_derivation(AnalyzerContext* context, Node* expr) @local
 			return check_derivation(context, expr.as(GroupExpr).inner);
 		case LITERAL_EXPR:
 			if (expr.as(LiteralExpr).literal_kind != BOOL_LITERAL) break;
-			diagnostics::error(context, expr.range, "A derived feature may only refer to other features, use 'default true' or 'default false' for a constant.");
+			diagnostics::error(context, expr.range, "A derived feature may only refer to other features.");
 			return false;
 		default:
 			break;
@@ -209,32 +229,6 @@ fn bool derives_from(AnalyzerContext* context, Node* expr, String name, List{Str
 		if (try def = query::featdef_of(context, feature) && derives_from(context, def.as(FeatdefDecl).value.get() ?? null, name, seen)) return true;
 	}
 	return false;
-}
-
-fn bool same_featdef(FeatdefDecl* a, FeatdefDecl* b) @local
-{
-	return a.default_on == b.default_on && same_feature_list(a.value.get() ?? null, b.value.get() ?? null);
-}
-
-fn bool same_feature_list(Node* a, Node* b) @local
-{
-	if (!a || !b) return a == b;
-	if (a.kind == GROUP_EXPR) return same_feature_list(a.as(GroupExpr).inner, b);
-	if (b.kind == GROUP_EXPR) return same_feature_list(a, b.as(GroupExpr).inner);
-	if (a.kind != b.kind) return false;
-	switch (a.kind)
-	{
-		case IDENT_EXPR:
-			return a.as(IdentExpr).ident.text == b.as(IdentExpr).ident.text;
-		case UNARY_EXPR:
-			return a.as(UnaryExpr).operator == b.as(UnaryExpr).operator && same_feature_list(a.as(UnaryExpr).expr, b.as(UnaryExpr).expr);
-		case BINARY_EXPR:
-			BinaryExpr* x = a.as(BinaryExpr);
-			BinaryExpr* y = b.as(BinaryExpr);
-			return x.op == y.op && same_feature_list(x.left, y.left) && same_feature_list(x.right, y.right);
-		default:
-			return false;
-	}
 }
 
 <*

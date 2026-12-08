@@ -204,7 +204,7 @@ struct AttrdefDecl
 }
 
 <*
- `$featdef NAME;`, `$featdef NAME default true;` or `$featdef NAME = A & !B;`.
+ `$featdef NAME;` or `$featdef NAME = A & !B;`.
  - `value`: the feature expression of a derived feature, or null
 *>
 struct FeatdefDecl
@@ -212,7 +212,6 @@ struct FeatdefDecl
 	inline DeclHeader header;
 	NullableNode contract;
 	NullableNode value;
-	bool default_on;
 }
 
 struct CtAssertDecl
