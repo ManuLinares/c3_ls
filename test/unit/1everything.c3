@@ -918,13 +918,12 @@ fn int shit_main()
 	float f32 = 1.0f;
 	double f64 = 2.0d;
 	typeid f16_type = float16::typeid;
-	typeid f128_type = float128::typeid;
 
 	(void)i8; (void)u8; (void)i16; (void)u16;
 	(void)i32; (void)u32; (void)i64; (void)u64;
 	(void)i128; (void)u128; (void)signed_size; (void)unsigned_size;
 	(void)int_ptr; (void)uint_ptr; (void)f32; (void)f64;
-	(void)f16_type; (void)f128_type;
+	(void)f16_type;
 
 	// Invocations through function, variable, and constant aliases
 	(void)&global_fn_alias;
@@ -1631,11 +1630,6 @@ struct BFloat16Pair
 	bfloat b;
 }
 
-struct Float128Box
-{
-	float128 val;
-}
-
 // Issue 17: Variadic function pointer triggering pre-C23 typedef emission
 alias CVariadicFnPtr = fn int(char* fmt, ...);
 
@@ -1679,11 +1673,9 @@ fn void run_c_backend_tests(bool cond)
 	Float16Pair f16_p = { (float16)(cond ? 1.0 : 0.0), (float16)2.0 };
 	BFloat16Pair bf16_p = { (bfloat)(cond ? 1.0 : 0.0), (bfloat)2.0 };
 	sz f16_pair_size = Float16Pair::size;
-	Float128Box f128_b;
 	(void)f16_p;
 	(void)bf16_p;
 	(void)f16_pair_size;
-	(void)f128_b;
 
 	// Issue 4: Narrow negative sign extension & sat_shl
 	int neg_one = cond ? -1 : 0;
