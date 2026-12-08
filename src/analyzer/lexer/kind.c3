@@ -226,7 +226,6 @@ enum TokenKind : char (TokenTraits traits)
 	UPTR_TYPE             { { .is_base_type } },
 	USHORT_TYPE           { { .is_base_type } },
 	USZ_TYPE              { { .is_base_type } },
-	FLOAT128_TYPE         { { .is_base_type } },
 	ANY_TYPE              { { .is_base_type } },
 	FAULT_TYPE            { { .is_base_type } },
 	TYPEID_TYPE           { { .is_base_type } },

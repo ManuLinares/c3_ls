@@ -2524,7 +2524,7 @@ fn Type*? numeric(AnalyzerContext* context, String name) @local
 	{
 		case TYPE_I8: case TYPE_I16: case TYPE_I32: case TYPE_I64: case TYPE_I128:
 		case TYPE_U8: case TYPE_U16: case TYPE_U32: case TYPE_U64: case TYPE_U128:
-		case TYPE_F16: case TYPE_BF16: case TYPE_F32: case TYPE_F64: case TYPE_F128:
+		case TYPE_F16: case TYPE_BF16: case TYPE_F32: case TYPE_F64:
 		case TYPE_SZ: case TYPE_USZ: case TYPE_IPTR: case TYPE_UPTR:
 			return t;
 		case TYPE_VOID: case TYPE_BOOL: case TYPE_STRUCT: case TYPE_UNION: case TYPE_BITSTRUCT: case TYPE_ENUM:

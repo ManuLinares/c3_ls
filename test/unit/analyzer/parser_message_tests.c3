@@ -267,3 +267,10 @@ fn void parse_reports_failure_for_any_syntax_error() @test
 	defer context::free(ctx);
 	assert(context::parse_and_register(ctx, "module t;\nfn void main() {}\n", "t.c3"));
 }
+
+fn void float128_is_a_plain_name() @test
+{
+	Diag[] errs = diag_capture::errors_for("module t;\nfn void main() { int float128 = 1; }\n");
+	assert(errs.len == 0, "%s", errs);
+	assert(diag_capture::errors_for("module t;\nfn void main() { float128 x; }\n").len > 0);
+}

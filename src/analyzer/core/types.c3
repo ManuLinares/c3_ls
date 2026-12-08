@@ -221,7 +221,7 @@ struct Type
 
 fn bool Type.is_struct(&self) @inline => self.kind == TYPE_STRUCT || self.kind == TYPE_UNION || self.kind == TYPE_BITSTRUCT;
 fn bool Type.is_enum(&self) @inline => self.kind == TYPE_ENUM;
-fn bool Type.is_float(&self) @inline => self.kind >= TYPE_F16 && self.kind <= TYPE_F128;
+fn bool Type.is_float(&self) @inline => self.kind >= TYPE_F16 && self.kind <= TYPE_F64;
 
 struct Target
 {

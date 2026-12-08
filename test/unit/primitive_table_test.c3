@@ -58,7 +58,6 @@ fn void every_primitive_type_has_a_size() @test
 {
 	test::eq(eval_for(X64, "float16::size"), "2 (bytes)");
 	test::eq(eval_for(X64, "bfloat::size"), "2 (bytes)");
-	test::eq(eval_for(X64, "float128::size"), "16 (bytes)");
 	test::eq(eval_for(X64, "any::size"), "16 (bytes)");
 	test::eq(eval_for(X32, "typeid::size"), "4 (bytes)");
 }

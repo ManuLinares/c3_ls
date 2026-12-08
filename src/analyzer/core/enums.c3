@@ -323,7 +323,6 @@ enum TypeKind : char
 	TYPE_BF16,
 	TYPE_F32,
 	TYPE_F64,
-	TYPE_F128,
 	TYPE_SZ,
 	TYPE_USZ,
 	TYPE_IPTR,

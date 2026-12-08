@@ -33,7 +33,6 @@ enum PrimitiveType : int (String name, TokenKind token, sz size, PrimitiveKind k
 	BFLOAT   { "bfloat",   BFLOAT_TYPE,   2, FLOAT,   TYPE_BF16,   true,  "16-bit floating point in bfloat16 format. Support is incomplete; not all systems have native support." },
 	FLOAT    { "float",    FLOAT_TYPE,    4, FLOAT,   TYPE_F32,    true,  "32-bit floating point. Literal suffix `f`." },
 	DOUBLE   { "double",   DOUBLE_TYPE,   8, FLOAT,   TYPE_F64,    true,  "64-bit floating point. Floating point literals are `double` by default; suffix `d`." },
-	FLOAT128 { "float128", FLOAT128_TYPE,16, FLOAT,   TYPE_F128,   true,  "128-bit floating point. Support is incomplete; not all systems have native support." },
 	IPTR     { "iptr",     IPTR_TYPE,     0, INT,     TYPE_IPTR,   true,  "Signed integer with as many bits as a `void*`." },
 	UPTR     { "uptr",     UPTR_TYPE,     0, INT,     TYPE_UPTR,   false, "Unsigned integer with as many bits as a `void*`." },
 	SZ       { "sz",       SZ_TYPE,       0, INT,     TYPE_SZ,     true,  "Signed integer with as many bits as the maximum difference between two pointers. Usually 64 bits on 64-bit targets." },
