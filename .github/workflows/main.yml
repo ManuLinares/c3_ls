@@ -28,14 +28,6 @@ jobs:
         with:
           version: nightly
 
-      # TEMP: remove if ManuLinares/c3c json_marshal is merged
-      - name: Patch stdlib with json_marshal branch
-        run: |
-          STDLIB=$(c3c compile --build-env | sed -n 's/^Stdlib *: *//p')
-          RAW=https://raw.githubusercontent.com/ManuLinares/c3c/c71e5453eab525df2e5c5f11c83f0ce0389bad9e/lib/std
-          curl -fsSL $RAW/encoding/json_marshal.c3 -o "$STDLIB/std/encoding/json_marshal.c3"
-          curl -fsSL $RAW/collections/object.c3 -o "$STDLIB/std/collections/object.c3"
-
       - name: Fetch Upstream c3c Unit Tests
         run: |
           git clone --depth 1 --filter=blob:none --sparse https://github.com/c3lang/c3c.git ../c3c
@@ -61,14 +53,14 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cache/c3
-          key: c3-sdks-${{ runner.os }}-${{ steps.get-date.outputs.month }}
+          key: c3-sdks-2-${{ runner.os }}-${{ steps.get-date.outputs.month }}
           restore-keys: |
-            c3-sdks-${{ runner.os }}-
+            c3-sdks-2-${{ runner.os }}-
 
       - name: Fetch SDKs
         if: steps.cache-sdks.outputs.cache-hit != 'true'
         run: |
-          c3c fetch-sdk windows --accept-license
+          c3c fetch-sdk windows --accept-license --arch x64 --arch arm64
           c3c fetch-sdk macos --accept-license
 
       - name: Run Windows Test Suite (Wine)
@@ -98,21 +90,27 @@ jobs:
           c3c build --target windows-x64 -g0 -O3 --wincrt=static --build-dir build-win64 --output-dir build-win64
           zip -j dist/c3_ls-windows-x86_64.zip build-win64/c3_ls.exe
 
-      # 4. macOS aarch64 (Apple Silicon)
+      # 4. Windows aarch64 (Cross-compile with static CRT)
+      - name: Build Windows aarch64
+        run: |
+          c3c build --target windows-aarch64 -g0 -O3 --wincrt=static --build-dir build-win-arm64 --output-dir build-win-arm64
+          zip -j dist/c3_ls-windows-aarch64.zip build-win-arm64/c3_ls.exe
+
+      # 5. macOS aarch64 (Apple Silicon)
       - name: Build macOS aarch64
         run: |
           c3c build --target macos-aarch64 -g0 -O3 --build-dir build-mac-arm64 --output-dir build-mac-arm64
           chmod +x build-mac-arm64/c3_ls
           tar -czvf dist/c3_ls-macos-aarch64.tar.gz -C build-mac-arm64 c3_ls
 
-      # 5. macOS x86_64 (Intel)
+      # 6. macOS x86_64 (Intel)
       - name: Build macOS x86_64
         run: |
           c3c build --target macos-x64 -g0 -O3 --build-dir build-mac-x64 --output-dir build-mac-x64
           chmod +x build-mac-x64/c3_ls
           tar -czvf dist/c3_ls-macos-x86_64.tar.gz -C build-mac-x64 c3_ls
 
-      # 6. Web Playground (WASM)
+      # 7. Web Playground (WASM)
       - name: Setup Emscripten
         uses: mymindstorm/setup-emsdk@v16
 
