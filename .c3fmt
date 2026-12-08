@@ -1,0 +1,17 @@
+use_tabs: true
+tab_size: 4
+indent_width: 4
+
+max_blank_line_between_statements: 2
+max_line_length: 120
+
+brace_style: ALLMAN
+else_on_newline: true
+newline_at_eof: false
+
+spaces_before_trailing_comment: 1
+
+align_assignments: true
+align_comments: true
+align_case_bodies: true
+align_string_concat: false

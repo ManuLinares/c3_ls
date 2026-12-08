@@ -154,7 +154,7 @@ fn FormatConfig? parse_config(String text, FormatConfig base = DEFAULT_CONFIG)
 *>
 fn String? config_problem(Allocator allocator, String file_path) => @pool()
 {
-	String path = find_config_file(tmem, file_path.path_tdirname() ?? ".")!;
+	String path = find_config_file(tmem, file_path)!;
 	String text = (String)file::load(tmem, path)!;
 	foreach (i, line : text.tsplit("\n"))
 	{
@@ -165,11 +165,11 @@ fn String? config_problem(Allocator allocator, String file_path) => @pool()
 }
 
 <*
- Path of the nearest `.c3fmt` in `dir` or a directory above it.
+ Path of the nearest `.c3fmt` in `path`, a folder or file, or a folder above it.
 *>
-fn String? find_config_file(Allocator allocator, String dir)
+fn String? find_config_file(Allocator allocator, String path)
 {
-	Path current = path::tnew(dir)!;
+	Path current = path::tnew(path)!.absolute(tmem)!;
 	while (true)
 	{
 		Path candidate = current.tappend(CONFIG_FILE_NAME)!;
@@ -179,12 +179,16 @@ fn String? find_config_file(Allocator allocator, String dir)
 }
 
 <*
- The nearest `.c3fmt` above `dir` applied over `fallback`, or `fallback` when there is none.
+ The nearest `.c3fmt` above `path` applied over `fallback`, or `fallback` when there is none.
 *>
-fn FormatConfig? resolve_config(String dir, FormatConfig fallback) => @pool()
+fn FormatConfig? resolve_config(String path, FormatConfig fallback) => @pool()
 {
-	String? config_path = find_config_file(tmem, dir);
+	String? config_path = find_config_file(tmem, path);
 	if (catch config_path) return fallback;
-	String text = (String)file::load(tmem, config_path)!;
-	return parse_config(text);
+	return load_config(config_path);
+}
+
+fn FormatConfig? load_config(String config_path) => @pool()
+{
+	return parse_config((String)file::load(tmem, config_path)!);
 }

@@ -85,3 +85,18 @@ fn void config_problem_names_the_file_and_line()
 	String problem = formatting::config_problem(tmem, root.tappend("x.c3")!!)!!;
 	test::eq(problem, string::tformat("Invalid %s line 2: indent: 4", config_path));
 }
+
+fn void relative_dir_finds_config_above_it()
+{
+	Path root = path::temp_directory(tmem)!!.tappend("c3_ls_format_relative_config_test")!!;
+	(void)path::rmtree(root);
+	(void)path::mkdir(root.tappend("cwd", "src")!!, recursive: true);
+	defer (void)path::rmtree(root);
+	file::save(root.tappend(".c3fmt")!!, "max_line_length: 100\n")!!;
+
+	Path previous = path::tcwd()!!;
+	path::chdir(root.tappend("cwd")!!)!!;
+	defer (void)path::chdir(previous);
+
+	test::eq(formatting::find_config_file(tmem, "src")!!, (String)root.tappend(".c3fmt")!!);
+}

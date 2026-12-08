@@ -1,3 +1,4 @@
+// c3fmt off
 module analyzer::core::constants;
 import analyzer::core, analyzer::lexer;
 
@@ -544,3 +545,4 @@ enum AttributeKind : int (String str, AttributeTargetMask targets, String doc)
 	WINMAIN          { "@winmain",            { .is_function }, "Generates Windows WinMain entry point." },
 	NONE             { "",                    {}, "" }
 }
+// c3fmt on

@@ -1504,8 +1504,7 @@ fn String? format_block(Allocator allocator, String body)
 *>
 fn FormatConfig? config_for_file(String file_path, FormattingOptions options)
 {
-	String dir = file_path.path_tdirname() ?? ".";
-	return resolve_config(dir, config_from_options(options));
+	return resolve_config(file_path, config_from_options(options));
 }
 
 <*

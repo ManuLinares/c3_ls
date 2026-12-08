@@ -11,6 +11,17 @@ import std::os::argparse;
 const sz MAX_CLI_INCLUDES = 32;
 const sz MAX_CLI_DEFINES = 32;
 
+struct FormatCliOptions
+{
+	bool in_place;
+	bool stdin;
+	String stdin_filepath;
+	bool stdout;
+	String config_path;
+	bool use_default;
+	bool check;
+}
+
 struct CliArgs
 {
 	String stdlib_path;
@@ -24,6 +35,7 @@ struct CliArgs
 	bool version;
 	bool help;
 	bool format;
+	FormatCliOptions format_options;
 
 	// Bindgen options
 	String bindgen;
@@ -58,8 +70,11 @@ fn int main(String[] args)
 	CliArgs cli = {
 		.log_level = ERROR
 	};
+	// c3fmt off
 	sz? result = argparse::@parse(args,
+		"v", "version", "Print version",                                             &cli.version,
 		"h*", "help*", "Show help manual",                                           &cli.help,
+		argparse::EMPTY_LINE,
 		"",  "stdlib-path", "Path to C3 standard library",                           &cli.stdlib_path,
 		"",  "compiler-path", "Path to c3c executable",                              &cli.compiler_path,
 		"",  "log-path", "Path to log file",                                         &cli.log_path,
@@ -68,8 +83,16 @@ fn int main(String[] args)
 		"",  "diagnostics-delay", "Delay in ms before calculating diagnostics",      &cli.diagnostics_delay,
 		"",  "send-crash-reports", "Send crash reports",                             &cli.send_crash_reports,
 		"",  "stdio", "Run server via standard I/O (default)",                       &cli.stdio,
-		"v", "version", "Print version",                                             &cli.version,
-		"",  "format", "Format the given files and folders in place, or stdin to stdout", &cli.format,
+		argparse::EMPTY_LINE,
+		"",  "format", "Format the given files and folders, or stdin",              &cli.format,
+		"i", "in-place", "Format files in place",                                    &cli.format_options.in_place,
+		"",  "stdin", "Read input from stdin (default without files)",               &cli.format_options.stdin,
+		"",  "stdin-filepath", "File path hint for stdin, used to find .c3fmt",      &cli.format_options.stdin_filepath,
+		"",  "stdout", "Output result to stdout (default)",                          &cli.format_options.stdout,
+		"c", "config", "Config file to use instead of the nearest .c3fmt",           &cli.format_options.config_path,
+		"",  "default", "Use the default config, ignoring any config file",          &cli.format_options.use_default,
+		"",  "check", "Fail and show a diff for files that are not formatted",       &cli.format_options.check,
+		argparse::EMPTY_LINE,
 		"",  "bindgen", "Generate C3 bindings from <header.h>",                      &cli.bindgen,
 		"o", "output", "Output file path (.c3 or .c3i)",                             &cli.bindgen_out,
 		"m", "module", "Module name for generated bindings (default: header name)",  &cli.bindgen_mod,
@@ -81,7 +104,7 @@ fn int main(String[] args)
 		"I", "include", "Include directory for clang (can be repeated)",             &cli.includes,
 		"D", "define", "Macro definition for clang (can be repeated)",               &cli.defines
 	);
-
+	// c3fmt on
 	if (catch err = result)
 	{
 		if (err == argparse::HELP_REQUESTED)
@@ -100,7 +123,7 @@ fn int main(String[] args)
 
 	if (cli.format)
 	{
-		return run_format_cli(args[result..]);
+		return run_format_cli(args[result..], cli.format_options, io::stdin(), io::stdout());
 	}
 
 	if (cli.list_targets)
@@ -188,52 +211,43 @@ fn int main(String[] args)
 
 
 <*
- Formats stdin to stdout when `paths` is empty, otherwise each file and
- each source file under each folder in place. 1 when any failed.
+ Formats `input` to `output` when `paths` is empty or with `--stdin`, otherwise
+ each file and each source file under each folder, as c3fmt does with the same
+ flags. 1 when any failed or, with `--check`, is not formatted.
 *>
-fn int run_format_cli(String[] paths)
+fn int run_format_cli(String[] paths, FormatCliOptions options, InStream input, OutStream output)
 {
-	if (!paths.len)
+	if (options.stdin || !paths.len)
 	{
-		String? source = (String)io::read_fully(tmem, io::stdin());
+		String? source = (String)io::read_fully(tmem, input);
 		if (catch err = source)
 		{
 			io::eprintfn("Error reading stdin: %s", err);
 			return 1;
 		}
-		String? dir = path::tcwd();
-		FormatConfig? config = formatting::resolve_config(dir ?? ".", formatting::DEFAULT_CONFIG);
-		if (catch err = config)
-		{
-			io::eprintfn("Error in %s: %s", formatting::CONFIG_FILE_NAME, err);
-			return 1;
-		}
-		String? formatted = formatting::format_source(tmem, source, config);
-		if (catch err = formatted)
-		{
-			io::eprintfn("Error formatting stdin: %s", err);
-			return 1;
-		}
-		io::print(formatted);
-		return 0;
+		options.in_place = false;
+		options.check = false;
+		options.stdout = true;
+		return format_cli_source("stdin", options.stdin_filepath.len ? options.stdin_filepath : ".", source, options, output);
 	}
+	if (!options.in_place && !options.check) options.stdout = true;
 	int status;
 	foreach (entry : paths)
 	{
 		if (!file::is_dir(entry))
 		{
-			status |= format_file_in_place(entry);
+			status |= format_cli_file(entry, options, output);
 			continue;
 		}
 		foreach (file : utils::find_source_files(tmem, path::tnew(entry)!!))
 		{
-			status |= format_file_in_place(file);
+			status |= format_cli_file(file, options, output);
 		}
 	}
 	return status;
 }
 
-fn int format_file_in_place(String file_path) => @pool()
+fn int format_cli_file(String file_path, FormatCliOptions options, OutStream output) => @pool()
 {
 	String? source = (String)file::load(tmem, file_path);
 	if (catch err = source)
@@ -241,23 +255,54 @@ fn int format_file_in_place(String file_path) => @pool()
 		io::eprintfn("Error reading '%s': %s", file_path, err);
 		return 1;
 	}
-	FormatConfig? config = formatting::resolve_config(file_path.path_tdirname() ?? ".", formatting::DEFAULT_CONFIG);
+	return format_cli_source(file_path, file_path, source, options, output);
+}
+
+<*
+ Formats `source` of `name` with the config `options` picks, the nearest `.c3fmt` above `config_from` by default.
+*>
+fn int format_cli_source(String name, String config_from, String source, FormatCliOptions options, OutStream output)
+{
+	FormatConfig? config;
+	switch
+	{
+		case options.use_default: config = formatting::DEFAULT_CONFIG;
+		case options.config_path.len > 0: config = formatting::load_config(options.config_path);
+		default: config = formatting::resolve_config(config_from, formatting::DEFAULT_CONFIG);
+	}
 	if (catch err = config)
 	{
-		io::eprintfn("Error in %s for '%s': %s", formatting::CONFIG_FILE_NAME, file_path, err);
+		io::eprintfn("Invalid config for '%s': %s", name, err);
 		return 1;
 	}
 	String? formatted = formatting::format_source(tmem, source, config);
 	if (catch err = formatted)
 	{
-		io::eprintfn("Error formatting '%s': %s", file_path, err);
+		io::eprintfn("Error formatting '%s': %s", name, err);
 		return 1;
 	}
-	if (formatted == source) return 0;
-	if (catch err = file::save(file_path, formatted))
+	switch
 	{
-		io::eprintfn("Error writing '%s': %s", file_path, err);
-		return 1;
+		case options.in_place:
+			if (formatted == source) return 0;
+			if (catch err = file::save(name, formatted))
+			{
+				io::eprintfn("Error writing '%s': %s", name, err);
+				return 1;
+			}
+		case options.stdout:
+			(void)output.write(formatted);
+		case options.check:
+			if (formatted == source) return 0;
+			io::eprintfn("Format mismatch: %s", name);
+			Process? diff = process::spawn({ "diff", "--unified=0", "-p", "--color=always", "--label", name, "--label", "formatted", name, "-" }, INHERIT_ENV, out: process::INHERIT);
+			if (try diff)
+			{
+				(void)diff.write_stdin(formatted);
+				(void)diff.join();
+				diff.destroy();
+			}
+			return 1;
 	}
 	return 0;
 }
