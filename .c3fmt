@@ -1,19 +1,19 @@
-use_tabs: true
-tab_size: 4
-indent_width: 4
+use_tabs: true                       # false: indent with spaces
+tab_size: 4                          # columns per tab
+indent_width: 4                      # spaces per level when use_tabs is false
 
-max_blank_line_between_statements: 2
-max_line_length: 120
+max_blank_line_between_statements: 2 # blank lines kept in a row
+max_line_length: 120                 # 0: never wrap
 
-brace_style: ALLMAN
-else_on_newline: true
-newline_at_eof: false
+brace_style: ALLMAN                  # ALLMAN, K&R, C_K&R or LINUX
+else_on_newline: true                # else on its own line
+newline_at_eof: false                # end the file with a newline
 
 spaces_before_trailing_comment: 1
 
-align_assignments: true
-align_comments: true
-align_case_bodies: true
-align_string_concat: false
+align_assignments: true              # = of consecutive declarations
+align_comments: true                 # trailing comments of consecutive lines
+align_case_bodies: true              # bodies of consecutive one-line cases
+align_string_concat: false           # wrapped strings under the first one
 
-initializer_wrap: fill
+initializer_wrap: fill               # fill or one_per_line, when it does not fit

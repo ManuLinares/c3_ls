@@ -33,7 +33,31 @@ binary is in `build/c3_ls`.
 * `--default`: use the default config, ignoring any config file.
 * `--check`: exit with an error and show a diff for files that are not formatted.
 
-Reads the nearest [`.c3fmt`](https://github.com/lmichaudel/c3fmt#configuration).
+<details>
+<summary><code>.c3fmt</code> config file</summary>
+
+The nearest `.c3fmt` in a file's folder or above configures both `--format` and editor formatting. Without one, editor formatting uses the editor's indentation and final newline settings. One `key: value` per line, `#` starts a comment; missing keys keep their default.
+
+| key | values | default | |
+|---|---|---|---|
+| `use_tabs` | `true`, `false` | `true` | indent with tabs |
+| `tab_size` | integer | `4` | columns of a tab |
+| `indent_width` | integer | `4` | spaces per level when `use_tabs: false` |
+| `max_line_length` | integer | `120` | wrap longer lines; `0` disables |
+| `max_blank_line_between_statements` | integer | `2` | blank lines kept in a row |
+| `brace_style` | `ALLMAN`, `K&R`, `C_K&R`, `LINUX` | `ALLMAN` | opening braces on their own line: `ALLMAN` all, `K&R` none (also sets `else_on_newline: false`), `C_K&R` and `LINUX` only a function's |
+| `else_on_newline` | `true`, `false` | `true` | `else` on its own line |
+| `newline_at_eof` | `true`, `false` | `false` | end the file with a newline |
+| `spaces_before_trailing_comment` | integer | `1` | spaces before a `//` after code |
+| `align_assignments` | `true`, `false` | `true` | align `=` of consecutive declarations |
+| `align_comments` | `true`, `false` | `true` | align trailing comments of consecutive lines |
+| `align_case_bodies` | `true`, `false` | `true` | align bodies of consecutive one-line `case`s |
+| `align_string_concat` | `true`, `false` | `false` | align wrapped string literals under the first one, else indent one level |
+| `initializer_wrap` | `fill`, `one_per_line` | `fill` | items per line of an initializer too long for one line; a trailing comma always puts one per line |
+
+Code between `// c3fmt off` and `// c3fmt on` is left as written.
+
+</details>
 
 ### bindgen flags
 
