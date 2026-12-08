@@ -400,3 +400,52 @@ fn void test() {
 	assert(locs_l2.len > 0);
 	assert(locs_l2[0].range.start.line == 8);
 }
+fn void named_struct_in_anonymous_union_completes_its_members()
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+	String source = `module app;
+
+struct TomlDatum
+{
+	int type;
+	CInt lineno;
+	union
+	{
+		ZString s;
+		struct str
+		{
+			ZString ptr;
+			CInt len;
+		}
+		long int64;
+		struct arr
+		{
+			int size;
+			TomlDatum* elem;
+		}
+	}
+}
+
+fn void main()
+{
+	TomlDatum asd;
+	int n = asd.arr.size + asd.str.len + (int)asd.int64;
+}
+`;
+	proj.workspace.process_file("/virtual/toml.c3", source);
+	Uri doc_uri = uri::from_file_path(mem, "/virtual/toml.c3");
+	defer doc_uri.free();
+
+	foreach (i, pos : (LspPosition[]){ { 26, 17 }, { 26, 32 }, { 26, 13 } })
+	{
+		DString labels;
+		labels.tinit();
+		foreach (item : completion::resolve(&proj, doc_uri, pos)!!) labels.appendf(" %s ", item.label);
+		String[][] wanted = { { " size ", " elem " }, { " ptr ", " len " }, { " arr ", " str ", " s ", " int64 ", " lineno " } };
+		foreach (name : wanted[i]) assert(labels.str_view().contains(name), "%s missing at %s:%s", name, pos, labels.str_view());
+	}
+	assert(hover::hover(&proj, doc_uri, { 26, 18 })!!.contains("int size"));
+	test::eq(definition::goto_definition(&proj, doc_uri, { 26, 18 })!![0].range.start.line, 17u);
+}

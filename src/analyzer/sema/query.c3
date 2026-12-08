@@ -629,13 +629,7 @@ fn Node*? find_type_node_in_context(AnalyzerContext* context, SourceFile* sf, St
 		String child_name = clean_type[dot_idx + 1..].trim();
 		if (try parent_node = find_type_node_in_context(context, sf, parent_type, loc) && parent_node.kind == STRUCT_DECL)
 		{
-			foreach (f : parent_node.as(StructDecl).fields)
-			{
-				if (f && f.kind == STRUCT_DECL && f.as(StructDecl).name.is(child_name))
-				{
-					return f;
-				}
-			}
+			if (try child = cursor::find_member_in_type(parent_node, child_name) && child.kind == STRUCT_DECL) return child;
 		}
 		return NOT_FOUND~;
 	}
