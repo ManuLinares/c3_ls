@@ -270,9 +270,10 @@ fn int format_cli_source(String name, String config_from, String source, FormatC
 		case options.config_path.len > 0: config = formatting::load_config(options.config_path);
 		default: config = formatting::resolve_config(config_from, formatting::DEFAULT_CONFIG);
 	}
-	if (catch err = config)
+	if (catch config)
 	{
-		io::eprintfn("Invalid config for '%s': %s", name, err);
+		String config_path = options.config_path.len ? options.config_path : formatting::find_config_file(tmem, config_from) ?? "";
+		io::eprintn(formatting::config_problem(tmem, config_path));
 		return 1;
 	}
 	String? formatted = formatting::format_source(tmem, source, config);

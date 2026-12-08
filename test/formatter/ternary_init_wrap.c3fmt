@@ -1,0 +1,3 @@
+use_tabs: false
+indent_width: 2
+max_line_length: 60

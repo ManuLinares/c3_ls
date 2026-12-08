@@ -17,6 +17,7 @@ align_assignments: false
 align_comments: false
 align_case_bodies: false
 align_string_concat: true
+initializer_wrap: one_per_line
 `)!!;
 	assert(!config.use_tabs);
 	test::eq(config.tab_size, 8);
@@ -31,6 +32,7 @@ align_string_concat: true
 	assert(!config.align_comments);
 	assert(!config.align_case_bodies);
 	assert(config.align_string_concat);
+	assert(config.initializer_wrap == ONE_PER_LINE);
 }
 
 fn void knr_brace_style_keeps_else_on_the_brace_line()
@@ -82,8 +84,27 @@ fn void config_problem_names_the_file_and_line()
 
 	String config_path = root.tappend(".c3fmt")!!;
 	file::save(config_path, "use_tabs: true\nindent: 4\n")!!;
-	String problem = formatting::config_problem(tmem, root.tappend("x.c3")!!)!!;
-	test::eq(problem, string::tformat("Invalid %s line 2: indent: 4", config_path));
+	test::eq(formatting::config_problem(tmem, config_path), string::tformat("Invalid %s line 2: indent: 4 (unknown key, expected one of: use_tabs, tab_size, indent_width, max_blank_line_between_statements, max_line_length, brace_style, else_on_newline, newline_at_eof, spaces_before_trailing_comment, align_assignments, align_comments, align_case_bodies, align_string_concat, initializer_wrap)", config_path));
+}
+
+fn void config_problem_says_what_a_key_expects()
+{
+	Path root = path::temp_directory(tmem)!!.tappend("c3_ls_format_config_expect_test")!!;
+	(void)path::rmtree(root);
+	(void)path::mkdir(root, recursive: true);
+	defer (void)path::rmtree(root);
+	String config_path = root.tappend(".c3fmt")!!;
+
+	file::save(config_path, "use_tabs: yes\n")!!;
+	test::eq(formatting::config_problem(tmem, config_path), string::tformat("Invalid %s line 1: use_tabs: yes (expected true or false)", config_path));
+	file::save(config_path, "tab_size: -1\n")!!;
+	test::eq(formatting::config_problem(tmem, config_path), string::tformat("Invalid %s line 1: tab_size: -1 (expected a non-negative integer)", config_path));
+	file::save(config_path, "brace_style: GNU\n")!!;
+	test::eq(formatting::config_problem(tmem, config_path), string::tformat("Invalid %s line 1: brace_style: GNU (expected ALLMAN, K&R, C_K&R or LINUX)", config_path));
+	file::save(config_path, "initializer_wrap: dense\n")!!;
+	test::eq(formatting::config_problem(tmem, config_path), string::tformat("Invalid %s line 1: initializer_wrap: dense (expected fill or one_per_line)", config_path));
+	file::save(config_path, "use_tabs\n")!!;
+	test::eq(formatting::config_problem(tmem, config_path), string::tformat("Invalid %s line 1: use_tabs (expected key: value)", config_path));
 }
 
 fn void relative_dir_finds_config_above_it()

@@ -15,3 +15,5 @@ align_assignments: true
 align_comments: true
 align_case_bodies: true
 align_string_concat: false
+
+initializer_wrap: fill

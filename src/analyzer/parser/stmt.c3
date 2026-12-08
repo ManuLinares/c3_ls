@@ -336,13 +336,14 @@ fn Node* parse_case_stmt(ContextScope scope) => @pool()
 		node.to_expr.set(parse_expr(scope));
 	}
 
+	int colon_line = ctx.current.range.start.line;
 	if (!consume(ctx, COLON))
 	{
 		diagnostics::error(ctx.context, ctx.missing_token_range(), "Expected ':' after case expression");
 		node.flags.has_error = true;
 	}
 
-	node.body = parse_case_stmts(scope, start.start.line);
+	node.body = parse_case_stmts(scope, colon_line);
 
 	if (node.body.flags.has_error)
 	{

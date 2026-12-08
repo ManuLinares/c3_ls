@@ -8,6 +8,7 @@ enum TokenRole : char
 	FN_BODY_BRACE,
 	CAST_CLOSE,
 	INIT_OPEN,
+	INIT_CLOSE,
 	POINTER_STAR,
 	UNARY_OP,
 	SLICE_COLON,
@@ -68,6 +69,8 @@ struct WrapPoint
 	bool is_anchor;
 	<* Puts an opening brace on its own line; used only with brace_style ALLMAN. *>
 	bool before_brace;
+	<* The group's items share lines, as many as fit, with initializer_wrap fill. *>
+	bool fills;
 }
 
 <*
@@ -200,13 +203,18 @@ fn void tag_type_header(SyntaxTagger* tagger, sz first, TokenRole body) @local
  Wrap points before each of `items` and before the token closing them,
  which follows the last item and its comma. A trailing comma forces them.
 *>
-fn void wrap_list(SyntaxTagger* tagger, Node* group, NodeArray items, TokenKind closer) @local
+fn void wrap_list(SyntaxTagger* tagger, Node* group, NodeArray items, TokenKind closer, bool fills = false) @local
 {
 	if (!items.len) return;
 	sz after = tagger.index_at(items[^1].range.end);
 	bool forced = tagger.is(after, COMMA);
 	if (forced) after++;
-	foreach (item : items) tagger.wrap_before(tagger.index_at(item.range.start), group, LIST, 1, forced);
+	foreach (item : items)
+	{
+		sz index = tagger.index_at(item.range.start);
+		tagger.wrap_before(index, group, LIST, 1, forced);
+		tagger.syntax.at(index).wrap.fills = fills;
+	}
 	if (tagger.is(after, closer)) tagger.wrap_before(after, group, LIST, 0, forced);
 }
 
@@ -387,7 +395,8 @@ fn ChildVisitResult tag_syntax(Node* node, Node* parent, void* data) @local
 			tagger.syntax.at(open).wrap = { .group = node.id, .group_start = tagger.index_at(node.range.start), .group_end = tagger.index_at(node.range.end), .priority = LIST, .forced = forced, .before_brace = true };
 		case INITIALIZER_LIST_EXPR:
 			tagger.tag(tagger.index_at(node.range.start), LBRACE, INIT_OPEN);
-			wrap_list(tagger, node, node.as(InitializerListExpr).exprs, RBRACE);
+			tagger.tag(tagger.index_at(node.range.end) - 1, RBRACE, INIT_CLOSE);
+			wrap_list(tagger, node, node.as(InitializerListExpr).exprs, RBRACE, fills: true);
 		case BINARY_EXPR:
 			sz op = tagger.index_at(node.as(BinaryExpr).left.range.end);
 			if (op >= tagger.lexer.tokens.len()) break;

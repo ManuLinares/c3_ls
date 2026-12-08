@@ -12,6 +12,16 @@ enum BraceStyle : char
 	C_K_AND_R
 }
 
+<*
+ How an initializer list too long for one line breaks.
+*>
+enum InitializerWrap : char
+{
+	<* As many items per line as fit. *>
+	FILL,
+	ONE_PER_LINE,
+}
+
 struct FormatConfig
 {
 	bool use_tabs;
@@ -27,6 +37,7 @@ struct FormatConfig
 	bool align_comments;
 	bool align_case_bodies;
 	bool align_string_concat;
+	InitializerWrap initializer_wrap;
 }
 
 const FormatConfig DEFAULT_CONFIG = {
@@ -43,6 +54,7 @@ const FormatConfig DEFAULT_CONFIG = {
 	.align_comments = true,
 	.align_case_bodies = true,
 	.align_string_concat = false,
+	.initializer_wrap = FILL,
 };
 
 <*
@@ -142,6 +154,13 @@ fn FormatConfig? parse_config(String text, FormatConfig base = DEFAULT_CONFIG)
 			case "align_comments": config.align_comments = parse_bool(value)!;
 			case "align_case_bodies": config.align_case_bodies = parse_bool(value)!;
 			case "align_string_concat": config.align_string_concat = parse_bool(value)!;
+			case "initializer_wrap":
+				switch (value)
+				{
+					case "fill": config.initializer_wrap = FILL;
+					case "one_per_line": config.initializer_wrap = ONE_PER_LINE;
+					default: return INVALID_CONFIG~;
+				}
 			default: return INVALID_CONFIG~;
 		}
 	}
@@ -149,19 +168,46 @@ fn FormatConfig? parse_config(String text, FormatConfig base = DEFAULT_CONFIG)
 }
 
 <*
- What is wrong with the `.c3fmt` that applies to `file_path`, for the user:
- its first line that is not valid.
+ What is wrong with the config file at `config_path`, for the user:
+ its first line that is not valid and what that line expects.
 *>
-fn String? config_problem(Allocator allocator, String file_path) => @pool()
+fn String config_problem(Allocator allocator, String config_path) => @pool()
 {
-	String path = find_config_file(tmem, file_path)!;
-	String text = (String)file::load(tmem, path)!;
-	foreach (i, line : text.tsplit("\n"))
+	String? text = (String)file::load(tmem, config_path);
+	if (catch err = text) return string::format(allocator, "Cannot read %s: %s", config_path, err);
+	foreach (i, raw_line : text.tsplit("\n"))
 	{
-		if (@ok(parse_config(line))) continue;
-		return string::format(allocator, "Invalid %s line %d: %s", path, i + 1, line.trim());
+		if (@ok(parse_config(raw_line))) continue;
+		String line = raw_line[:raw_line.index_of_char('#') ?? raw_line.len].trim();
+		String key = line[:line.index_of_char(':') ?? 0].trim();
+		String expected;
+		switch
+		{
+			case !key.len:
+				expected = "key: value";
+			case @ok(parse_config(key.tconcat(": true"))):
+				expected = "true or false";
+			case @ok(parse_config(key.tconcat(": 0"))):
+				expected = "a non-negative integer";
+			case @ok(parse_config(key.tconcat(": ALLMAN"))):
+				expected = "ALLMAN, K&R, C_K&R or LINUX";
+			case @ok(parse_config(key.tconcat(": fill"))):
+				expected = "fill or one_per_line";
+			default:
+				DString keys;
+				keys.tinit();
+				keys.append("unknown key, expected one of: ");
+				$foreach $i, $member : FormatConfig::members:
+					$if $i > 0:
+						keys.append(", ");
+					$endif
+					keys.append($member.name);
+				$endforeach
+				return string::format(allocator, "Invalid %s line %d: %s (%s)", config_path, i + 1, line, keys);
+		}
+		return string::format(allocator, "Invalid %s line %d: %s (expected %s)", config_path, i + 1, line, expected);
 	}
-	return NOT_FOUND~;
+	return string::format(allocator, "Invalid %s", config_path);
 }
 
 <*

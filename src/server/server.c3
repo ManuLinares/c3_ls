@@ -202,7 +202,7 @@ fn void show_message(MessageType type, String message) => @pool()
 *>
 fn void report_formatting_failure(fault failure, Document doc)
 {
-	if (failure == formatting::INVALID_CONFIG) show_message(ERROR, formatting::config_problem(tmem, doc.uri.path) ?? "Invalid .c3fmt");
+	if (failure == formatting::INVALID_CONFIG) show_message(ERROR, formatting::config_problem(tmem, formatting::find_config_file(tmem, doc.uri.path)) ?? "Invalid .c3fmt");
 }
 
 struct PublishDiagnosticsResult

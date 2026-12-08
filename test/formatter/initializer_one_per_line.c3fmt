@@ -1,0 +1,2 @@
+max_line_length: 80
+initializer_wrap: one_per_line

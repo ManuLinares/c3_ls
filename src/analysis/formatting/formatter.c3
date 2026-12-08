@@ -32,8 +32,6 @@ bitstruct GroupShape : char
 {
 	<* Each item on its own line, as the group holds a line comment. *>
 	bool exploded;
-	<* Items keep their source lines: more than ten, written on several lines, without trailing comma. *>
-	bool keeps_lines;
 }
 
 struct WrapMark
@@ -72,6 +70,8 @@ struct FormatterContext
 	bool keep_lines;
 	List{WrapMark} wrap_marks;
 	List{AlignMark} align_marks;
+	<* Output offsets of the newlines inside raw strings and block comments. *>
+	List{sz} verbatim_newlines;
 	bool case_body_next;
 	sz token_idx;
 	int indent_level;
@@ -113,10 +113,8 @@ fn GroupShape[] group_shapes(Token[] tokens)
 {
 	GroupShape[] shapes = alloc::new_array(tmem, GroupShape, tokens.len);
 	bool[] is_block = alloc::new_array(tmem, bool, tokens.len);
-	sz[] commas = alloc::new_array(tmem, sz, tokens.len);
 	List{sz} open;
 	open.tinit();
-	TokenKind last_code = ERROR;
 	foreach (i, tok : tokens)
 	{
 		switch (tok.kind)
@@ -131,22 +129,14 @@ fn GroupShape[] group_shapes(Token[] tokens)
 				open.push(i);
 			case EOS:
 				if (open.len()) is_block[open.last()!!] = true;
-			case COMMA:
-				if (open.len()) commas[open.last()!!]++;
 			case RPAREN:
 			case RBRACE:
 				if (!open.len()) break;
 				sz opener = open.pop()!!;
-				if (last_code != COMMA && tok.kind == RBRACE && commas[opener] >= 10 && tok.range.start.line > tokens[opener].range.end.line)
-				{
-					shapes[opener] = { .keeps_lines = true };
-					if (open.len() && !is_block[open.last()!!]) shapes[open.last()!!].exploded = true;
-				}
 				if (shapes[opener].exploded && !is_block[opener] && open.len()) shapes[open.last()!!].exploded = true;
 			default:
 				break;
 		}
-		last_code = tok.kind;
 	}
 	return shapes;
 }
@@ -399,10 +389,23 @@ fn void resume_at(FormatterContext* ctx, sz source_end)
 	ctx.out.chop(ctx.disabled_out_start);
 	while (ctx.wrap_marks.len() && ctx.wrap_marks.last()!!.offset >= ctx.disabled_out_start) (void)ctx.wrap_marks.pop();
 	while (ctx.align_marks.len() && ctx.align_marks.last()!!.offset >= ctx.disabled_out_start) (void)ctx.align_marks.pop();
+	while (ctx.verbatim_newlines.len() && ctx.verbatim_newlines.last()!! >= ctx.disabled_out_start) (void)ctx.verbatim_newlines.pop();
 	ctx.out.append(raw);
 	ctx.disabled = false;
 	ctx.consecutive_newlines = 0;
 	ctx.at_line_start = false;
+}
+
+<*
+ Appends `text`, a token kept as written, noting the newlines in it.
+*>
+fn void append_verbatim(FormatterContext* ctx, String text)
+{
+	foreach (i, c : text)
+	{
+		if (c == '\n') ctx.verbatim_newlines.push(ctx.out.len() + i);
+	}
+	ctx.out.append(text);
 }
 
 fn bool is_contract_start(Token[] tokens, sz index) => tokens[index].value.starts_with("@") && tokens[index].range.start.line > tokens[index - 1].range.end.line;
@@ -424,7 +427,8 @@ fn void doc_line(FormatterContext* ctx, String text, bool prose = false)
 <*
  Appends the prose of a doc comment whose `<*` line is indented with
  `base_indent`. Lines indented by one space are prose: each gets one
- space and is wrapped at max_line_length. Lines indented further, or
+ space and is wrapped at max_line_length, never before a word starting
+ with `@`, which would start a contract. Lines indented further, or
  with a tab, are kept as written.
 *>
 fn void format_doc_prose(FormatterContext* ctx, String[] lines, String base_indent)
@@ -446,7 +450,7 @@ fn void format_doc_prose(FormatterContext* ctx, String[] lines, String base_inde
 			doc_line(ctx, rest.trim_right());
 			continue;
 		}
-		if (!width || line.len <= width)
+		if (!width || line.utf8_codepoints() <= width)
 		{
 			doc_line(ctx, line, prose: true);
 			continue;
@@ -456,7 +460,7 @@ fn void format_doc_prose(FormatterContext* ctx, String[] lines, String base_inde
 		foreach (word : line.tsplit(" "))
 		{
 			if (!word.len) continue;
-			if (wrapped.len() && wrapped.len() + 1 + word.len > width)
+			if (wrapped.len() && word[0] != '@' && wrapped.str_view().utf8_codepoints() + 1 + word.utf8_codepoints() > width)
 			{
 				doc_line(ctx, wrapped.str_view(), prose: true);
 				wrapped.clear();
@@ -465,6 +469,96 @@ fn void format_doc_prose(FormatterContext* ctx, String[] lines, String base_inde
 			wrapped.append(word);
 		}
 		if (wrapped.len()) doc_line(ctx, wrapped.str_view(), prose: true);
+	}
+}
+
+<*
+ A contract line of a doc comment: `text` is `head` followed by the
+ description `literals`.
+*>
+struct DocContract
+{
+	String text;
+	String head;
+	Token[] literals;
+	Range range;
+}
+
+fn bool is_quoted_string(Token tok) => tok.kind == STRING_LITERAL && tok.value.starts_with("\"");
+
+<*
+ Bytes of the string literal contents `content` to put in a literal of at
+ most `width` columns: all of it, or up to a space, or when no space fits,
+ its first word.
+*>
+fn sz literal_cut(String content, sz width) @local
+{
+	if (content.utf8_codepoints() + 2 <= width) return content.len;
+	sz cut;
+	sz cols;
+	for (sz end = 1; end < content.len; end++)
+	{
+		if ((content[end - 1] & 0xC0) != 0x80) cols++;
+		if (cols + 2 > width) break;
+		if (content[end - 1] == ' ' && (end < 2 || content[end - 2] != '\\')) cut = end;
+	}
+	if (cut) return cut;
+	if (try space = content.index_of_char(' ')) return space + 1;
+	return content.len;
+}
+
+<*
+ Appends `contract` on a new line. When it is longer than max_line_length,
+ each description literal goes on its own line, cut after spaces to fit.
+ Continuation lines align under the first literal with align_string_concat,
+ else they are indented one level.
+*>
+fn void format_contract(FormatterContext* ctx, DocContract contract)
+{
+	sz max = ctx.config.max_line_length;
+	sz prefix = ctx.config.indent_columns(ctx.indent_level) + 1;
+	if (!contract.literals.len || !max || prefix + contract.text.utf8_codepoints() <= max)
+	{
+		doc_line(ctx, contract.text, prose: true);
+		return;
+	}
+	sz head_cols = contract.head.utf8_codepoints();
+	sz head_room = max > prefix + head_cols + 1 ? max - prefix - head_cols - 1 : 0;
+	String first_content = contract.literals[0].value[1..^2];
+	bool on_head_line = first_content[:literal_cut(first_content, head_room)].utf8_codepoints() + 2 <= head_room;
+	sz continuation = on_head_line && ctx.config.align_string_concat ? head_cols + 1 : ctx.config.indent_columns(1);
+	sz room = max > prefix + continuation ? max - prefix - continuation : 0;
+	doc_line(ctx, contract.head, prose: true);
+	bool same_line = on_head_line;
+	foreach (literal : contract.literals)
+	{
+		String content = literal.value[1..^2];
+		do
+		{
+			sz cut = literal_cut(content, same_line ? head_room : room);
+			if (same_line)
+			{
+				ctx.out.append_char(' ');
+			}
+			else
+			{
+				doc_line(ctx, "");
+				indent(ctx);
+				ctx.out.append_char(' ');
+				if (on_head_line && ctx.config.align_string_concat)
+				{
+					ctx.out.append_char_repeat(' ', continuation);
+				}
+				else
+				{
+					append_indent(&ctx.out, 1, ctx.config);
+				}
+			}
+			ctx.out.appendf("\"%s\"", content[:cut]);
+			content = content[cut..];
+			same_line = false;
+		}
+		while (content.len);
 	}
 }
 
@@ -489,17 +583,22 @@ fn void format_doc(FormatterContext* ctx, sz first, sz last)
 		prose_lines = prose_lines[start:end - start];
 	}
 
-	List{String} contracts;
+	List{DocContract} contracts;
 	contracts.tinit();
-	List{Range} contract_ranges;
-	contract_ranges.tinit();
 	sz i = contract_start;
 	while (i < last)
 	{
 		sz next = i + 1;
 		while (next < last && !is_contract_start(tokens, next)) next++;
-		contracts.push(format_tokens_range(tmem, ctx.buffer, tokens, i, next - 1, ctx.config, true, ctx.syntax, contract: true).trim());
-		contract_ranges.push({ tokens[i].range.start, tokens[next - 1].range.end });
+		sz literals = next;
+		while (literals - 1 > i && is_quoted_string(tokens[literals - 1])) literals--;
+		if (literals > i + 1 && tokens[literals - 1].kind != COLON) literals = next;
+		contracts.push({
+			.text = format_tokens_range(tmem, ctx.buffer, tokens, i, next - 1, ctx.config, true, ctx.syntax, contract: true).trim(),
+			.head = literals < next ? format_tokens_range(tmem, ctx.buffer, tokens, i, literals - 1, ctx.config, true, ctx.syntax, contract: true).trim() : "",
+			.literals = tokens[literals:next - literals],
+			.range = { tokens[i].range.start, tokens[next - 1].range.end },
+		});
 		i = next;
 	}
 
@@ -510,9 +609,9 @@ fn void format_doc(FormatterContext* ctx, sz first, sz last)
 		line.tinit();
 		line.append("<*");
 		foreach (prose : prose_lines) line.appendf(" %s", prose.trim());
-		foreach (contract : contracts) line.appendf(" %s", contract);
+		foreach (contract : contracts) line.appendf(" %s", contract.text);
 		line.append(" *>");
-		if (!ctx.config.max_line_length || ctx.config.indent_columns(ctx.indent_level) + line.len() <= ctx.config.max_line_length)
+		if (!ctx.config.max_line_length || ctx.config.indent_columns(ctx.indent_level) + line.str_view().utf8_codepoints() <= ctx.config.max_line_length)
 		{
 			ctx.out.append(line.str_view());
 			return;
@@ -530,11 +629,11 @@ fn void format_doc(FormatterContext* ctx, sz first, sz last)
 	foreach (index, contract : contracts)
 	{
 		int max_blank = index == 0 && prose_lines.len ? 1 : (int)ctx.config.max_blank_line_between_statements;
-		int blank = min(contract_ranges[index].start.line - previous_end - 1, max_blank);
+		int blank = min(contract.range.start.line - previous_end - 1, max_blank);
 		if (index == 0 && !prose_lines.len) blank = 0;
 		for (int b = 0; b < blank; b++) doc_line(ctx, "");
-		doc_line(ctx, contract, prose: true);
-		previous_end = contract_ranges[index].end.line;
+		format_contract(ctx, contract);
+		previous_end = contract.range.end.line;
 	}
 	doc_line(ctx, "*>");
 }
@@ -651,6 +750,7 @@ fn bool should_space_between(FormatterContext* ctx, TokenKind prev, TokenKind cu
 	if (ctx.at_line_start) return false;
 	// What an unexpected character means is unknown, so keep the source spacing around it.
 	if (prev == ERROR || curr == ERROR) return ctx.prev_token.range.end != ctx.curr_token.range.start;
+	if (prev == BLOCK_COMMENT) return ctx.prev_token.range.end != ctx.curr_token.range.start;
 	if (prev == ELLIPSIS) return is_type_ending_token(ctx.prev_prev_token.kind) && is_word_token(curr);
 	TokenRole prev_role = ctx.prev_role();
 	TokenRole curr_role = ctx.role();
@@ -901,6 +1001,7 @@ fn String format_tokens_range(
 	ctx.out.init(output_allocator);
 	ctx.wrap_marks.tinit();
 	ctx.align_marks.tinit();
+	ctx.verbatim_newlines.tinit();
 	ctx.groups.tinit();
 	ctx.enclosing_switch_in_case_body.tinit();
 
@@ -970,12 +1071,12 @@ fn String format_tokens_range(
 				if (!ctx.disabled) ctx.align_marks.push({ ctx.out.len(), TRAILING_COMMENT });
 				ctx.out.append_char_repeat(' ', ctx.config.spaces_before_trailing_comment);
 			}
-			else
+			else if (ctx.prev_token.range.end != tok.range.start)
 			{
 				ctx.out.append_char(' ');
 			}
 
-			ctx.out.append(is_line ? tok.value.trim_right() : tok.value);
+			append_verbatim(&ctx, is_line ? tok.value.trim_right() : tok.value);
 			ctx.consecutive_newlines = 0;
 			if (!ctx.disabled && is_directive(tok, "c3fmt off")) pause_after(&ctx, tok);
 
@@ -1048,7 +1149,7 @@ fn String format_tokens_range(
 		ctx.prev_token.kind != LINE_COMMENT && ctx.prev_token.kind != BLOCK_COMMENT && ctx.prev_token.kind != DOCS_END)
 		{
 			int line_diff = lines_since_prev(&ctx, tok);
-			bool opens_statement = ctx.prev_token.kind == EOS || ctx.prev_token.kind == RBRACE || ctx.prev_token.kind == LBRACE;
+			bool opens_statement = ctx.prev_token.kind == EOS || (ctx.prev_token.kind == RBRACE && ctx.prev_role() != INIT_CLOSE) || ctx.prev_token.kind == LBRACE;
 			bool joins_brace = tok.kind == ELSE && ctx.prev_token.kind == RBRACE;
 			bool at_boundary = ctx.keep_lines || opens_statement || tok.kind == RBRACE || ctx.at_line_start || ctx.group().keeps_lines;
 			if (!at_boundary || (tok.kind == LBRACE && !opens_statement && !ctx.group().keeps_lines) || joins_brace || ctx.group().joins_lines || closes_joined)
@@ -1112,7 +1213,7 @@ fn String format_tokens_range(
 			ctx.case_body_next = false;
 			if (!ctx.disabled) ctx.align_marks.push({ ctx.out.len(), CASE_BODY });
 		}
-		ctx.out.append(tok.value);
+		append_verbatim(&ctx, tok.value);
 		ctx.consecutive_newlines = 0;
 
 		if (tok.kind == RBRACE && (closed == BLOCK || closed == EMPTY_BLOCK || closed == ENUM_BLOCK || closed == SWITCH_BLOCK))
@@ -1176,7 +1277,7 @@ fn String format_tokens_range(
 		if (tok.kind == LBRACE)
 		{
 			bool exploded = ctx.shape(i).exploded;
-			bool keeps_lines = ctx.keep_lines ? next_tok.kind != EOF : ctx.shape(i).keeps_lines;
+			bool keeps_lines = ctx.keep_lines && next_tok.kind != EOF;
 			Group group = { .exploded = is_init && exploded, .joins_lines = is_init && !exploded && !keeps_lines, .keeps_lines = is_init && keeps_lines };
 			switch
 			{
@@ -1239,9 +1340,9 @@ fn String format_tokens_range(
 
 	String text = ctx.out.str_view();
 	if (single_line) return text;
-	if (ctx.align_marks.len()) text = align_lines(output_allocator, text, ctx.align_marks.array_view(), &ctx.wrap_marks, config);
+	if (ctx.align_marks.len()) text = align_lines(output_allocator, text, ctx.align_marks.array_view(), &ctx.wrap_marks, &ctx.verbatim_newlines, config);
 	if (!ctx.wrap_marks.len()) return text;
-	return wrap_lines(output_allocator, text, ctx.wrap_marks.array_view(), config);
+	return wrap_lines(output_allocator, text, ctx.wrap_marks.array_view(), ctx.verbatim_newlines.array_view(), config);
 }
 
 fn List{String} split_lines_with_newline(Allocator allocator, String s) @local
@@ -1454,8 +1555,21 @@ fn String? format_parsed(Allocator allocator, String source, ParsedSource* parse
 }
 
 <*
+ Contents of the adjacent `"` string literals from `*index` on, joined;
+ leaves `*index` on the last one.
+*>
+fn String joined_strings(Token[] tokens, sz* index) @local
+{
+	DString joined;
+	joined.tinit();
+	for (; *index < tokens.len && is_quoted_string(tokens[*index]); (*index)++) joined.append(tokens[*index].value[1..^2]);
+	(*index)--;
+	return joined.str_view();
+}
+
+<*
  Whether `formatted` lexes to the code tokens of `tokens`, doc comment
- prose aside.
+ prose aside, and adjacent string literals compared by their joined contents.
 *>
 fn bool same_code(AnalyzerContext* ctx, Token[] tokens, String formatted) @local
 {
@@ -1464,9 +1578,9 @@ fn bool same_code(AnalyzerContext* ctx, Token[] tokens, String formatted) @local
 	lexer::tokenize(lexer);
 	Token[] result = lexer.tokens.array_view();
 	sz r = 0;
-	foreach (tok : tokens)
+	for (sz t = 0; t < tokens.len; t++)
 	{
-		switch (tok.kind)
+		switch (tokens[t].kind)
 		{
 			case LINE_COMMENT:
 			case BLOCK_COMMENT:
@@ -1476,7 +1590,15 @@ fn bool same_code(AnalyzerContext* ctx, Token[] tokens, String formatted) @local
 				break;
 		}
 		while (r < result.len && result[r].kind == DOCS_TEXT) r++;
-		if (r >= result.len || result[r].kind != tok.kind || result[r].value != tok.value) return false;
+		if (r >= result.len || result[r].kind != tokens[t].kind) return false;
+		if (is_quoted_string(tokens[t]) && is_quoted_string(result[r]))
+		{
+			if (joined_strings(tokens, &t) != joined_strings(result, &r)) return false;
+		}
+		else if (result[r].value != tokens[t].value)
+		{
+			return false;
+		}
 		r++;
 	}
 	while (r < result.len && result[r].kind == DOCS_TEXT) r++;

@@ -14,14 +14,58 @@ fn bool holds_forced(WrapPoint* w, WrapMark[] marks) @local
 }
 
 <*
+ Column of `offset` in `text`, which starts at `start_col`. Newlines in
+ `text` are inside raw strings or block comments: the text after one
+ starts at column 0.
+*>
+fn sz column_at(String text, sz offset, sz start_col) @local
+{
+	String before = text[:offset];
+	if (try newline = before.rindex_of_char('\n')) return before[newline + 1..].utf8_codepoints();
+	return start_col + before.utf8_codepoints();
+}
+
+<*
+ Whether `text`, starting at `start_col`, fits in max_line_length. Only
+ the first and last of the lines of a raw string or block comment in
+ `text` count: the others are kept as written.
+*>
+fn bool fits_line(String text, sz start_col, FormatConfig config) @local
+{
+	sz max = config.max_line_length;
+	return !max || (column_at(text, text.index_of_char('\n') ?? text.len, start_col) <= max && column_at(text, text.len, start_col) <= max);
+}
+
+<*
+ Appends `text[from:to - from]` on a new line unless `first`, at indent
+ `level` plus `pad` spaces, wrapped at the `marks` in it outside `group`.
+*>
+fn void append_piece(DString* out, String text, sz from, sz to, sz level, sz pad, ulong group, WrapMark[] marks, bool* first, FormatConfig config) @local
+{
+	List{WrapMark} inner;
+	inner.tinit();
+	foreach (mark : marks)
+	{
+		if (mark.wrap.group == group || mark.offset < from || mark.offset >= to) continue;
+		if (mark.offset == from && !mark.wrap.is_anchor) continue;
+		inner.push({ mark.offset - from, mark.wrap });
+	}
+	if (!*first) out.append_char('\n');
+	append_wrapped(out, text[from:to - from], level, pad, inner.array_view(), config);
+	*first = false;
+}
+
+<*
  Appends `text` at indent `level` plus `pad` spaces, broken at the wrap
  points of `marks` while longer than max_line_length. Mark offsets are
- relative to `text`.
+ relative to `text`. Only the first and last of the lines of a raw string
+ or block comment in `text` count for its length: the others are kept as
+ written.
 *>
 fn void append_wrapped(DString* out, String text, sz level, sz pad, WrapMark[] marks, FormatConfig config) @local
 {
 	sz start_col = config.indent_columns(level) + pad;
-	bool fits = !config.max_line_length || start_col + text.len <= config.max_line_length;
+	bool fits = fits_line(text, start_col, config);
 	bool forced = false;
 	bool breakable = false;
 	foreach (mark : marks)
@@ -62,35 +106,47 @@ fn void append_wrapped(DString* out, String text, sz level, sz pad, WrapMark[] m
 	{
 		foreach (mark : marks)
 		{
-			if (mark.wrap.group == group && mark.wrap.is_anchor) align_col = start_col + mark.offset;
+			if (mark.wrap.group == group && mark.wrap.is_anchor) align_col = column_at(text, mark.offset, start_col);
 		}
 	}
 
+	bool fills = best.fills && !best.forced && config.initializer_wrap == FILL;
 	sz piece_start = 0;
 	sz piece_indent = 0;
 	sz piece_pad = pad;
 	bool first = true;
-	List{WrapMark} inner;
-	inner.tinit();
+	bool has_line = false;
+	sz line_start;
+	sz line_end;
+	sz line_indent;
+	sz line_pad;
 	for (sz k = 0; k <= marks.len; k++)
 	{
 		if (k < marks.len && (marks[k].wrap.group != group || marks[k].wrap.is_anchor)) continue;
 		sz piece_end = k < marks.len ? marks[k].offset : text.len;
 		String piece = text[piece_start:piece_end - piece_start];
-		sz lead = piece.len - piece.trim_left(" \t").len;
-		piece = piece.trim(" \t");
-		inner.clear();
-		foreach (mark : marks)
+		sz from = piece_start + piece.len - piece.trim_left(" \t").len;
+		sz to = from + piece.trim(" \t").len;
+		if (to > from)
 		{
-			if (mark.wrap.group == group || mark.offset < piece_start + lead || mark.offset >= piece_end) continue;
-			if (mark.offset - piece_start - lead >= piece.len || (mark.offset == piece_start + lead && !mark.wrap.is_anchor)) continue;
-			inner.push({ mark.offset - piece_start - lead, mark.wrap });
-		}
-		if (piece.len)
-		{
-			if (!first) out.append_char('\n');
-			append_wrapped(out, piece, level + piece_indent, piece_pad, inner.array_view(), config);
-			first = false;
+			bool joins = has_line && fills && piece_indent && line_indent && fits_line(text[line_start:to - line_start], config.indent_columns(level + line_indent) + line_pad, config);
+			foreach (mark : marks)
+			{
+				if (joins && mark.wrap.forced && mark.wrap.group != group && mark.offset >= line_start && mark.offset < to) joins = false;
+			}
+			if (joins)
+			{
+				line_end = to;
+			}
+			else
+			{
+				if (has_line) append_piece(out, text, line_start, line_end, level + line_indent, line_pad, group, marks, &first, config);
+				has_line = true;
+				line_start = from;
+				line_end = to;
+				line_indent = piece_indent;
+				line_pad = piece_pad;
+			}
 		}
 		if (k < marks.len)
 		{
@@ -104,21 +160,30 @@ fn void append_wrapped(DString* out, String text, sz level, sz pad, WrapMark[] m
 			}
 		}
 	}
+	if (has_line) append_piece(out, text, line_start, line_end, level + line_indent, line_pad, group, marks, &first, config);
 }
 
 <*
  `text` with every line longer than max_line_length broken at the wrap
- points of `marks`, whose offsets are into `text`, in order.
+ points of `marks`, whose offsets are into `text`, in order. A line goes
+ on past the `verbatim_newlines`, inside raw strings and block comments.
 *>
-fn String wrap_lines(Allocator allocator, String text, WrapMark[] marks, FormatConfig config)
+fn String wrap_lines(Allocator allocator, String text, WrapMark[] marks, sz[] verbatim_newlines, FormatConfig config)
 {
 	DString out;
 	out.init(allocator, text.len + 64);
 	sz next_mark = 0;
+	sz next_verbatim = 0;
 	sz line_start = 0;
 	while (true)
 	{
 		sz line_end = text.index_of_char_from('\n', line_start) ?? text.len;
+		while (next_verbatim < verbatim_newlines.len && verbatim_newlines[next_verbatim] < line_end) next_verbatim++;
+		while (next_verbatim < verbatim_newlines.len && verbatim_newlines[next_verbatim] == line_end)
+		{
+			next_verbatim++;
+			line_end = text.index_of_char_from('\n', line_end + 1) ?? text.len;
+		}
 		String line = text[line_start:line_end - line_start];
 		sz first_mark = next_mark;
 		while (next_mark < marks.len && marks[next_mark].offset < line_end) next_mark++;
@@ -165,9 +230,10 @@ struct Insertion @local
  Pads `text` so that, in each run of consecutive declaration lines,
  the `=` (align_assignments) and trailing comments (align_comments)
  line up, and so do the bodies of consecutive one-line cases
- (align_case_bodies). Shifts `wraps` to the padded text.
+ (align_case_bodies). Shifts `wraps` and `verbatim_newlines` to the
+ padded text.
 *>
-fn String align_lines(Allocator allocator, String text, AlignMark[] aligns, List{WrapMark}* wraps, FormatConfig config)
+fn String align_lines(Allocator allocator, String text, AlignMark[] aligns, List{WrapMark}* wraps, List{sz}* verbatim_newlines, FormatConfig config)
 {
 	List{LineSpan} lines;
 	lines.tinit();
@@ -222,6 +288,13 @@ fn String align_lines(Allocator allocator, String text, AlignMark[] aligns, List
 		while (next < inserts.len() && inserts[next].offset <= mark.offset) shift += inserts[next++].count;
 		mark.offset += shift;
 	}
+	next = 0;
+	shift = 0;
+	foreach (&newline : verbatim_newlines.array_view())
+	{
+		while (next < inserts.len() && inserts[next].offset <= *newline) shift += inserts[next++].count;
+		*newline += shift;
+	}
 	return out.str_view();
 }
 
@@ -231,9 +304,19 @@ fn String align_lines(Allocator allocator, String text, AlignMark[] aligns, List
 const sz ALIGN_MAX_COLUMN = 80;
 
 <*
+ Offset right after the text of `span` before `offset`, trailing spaces aside.
+*>
+fn sz code_end_before(String text, LineSpan span, sz offset) @local => span.content + text[span.content:offset - span.content].trim_right().len;
+
+<*
+ Column of `offset`, a position in `span`.
+*>
+fn sz column_of(String text, LineSpan span, sz offset) @local => span.indent_cols + text[span.content:offset - span.content].utf8_codepoints();
+
+<*
  Column right after the text of `span` before `offset`, trailing spaces aside.
 *>
-fn sz column_before(String text, LineSpan span, sz offset) @local => span.indent_cols + text[span.content:offset - span.content].trim_right().len;
+fn sz column_before(String text, LineSpan span, sz offset) @local => column_of(text, span, code_end_before(text, span, offset));
 
 fn AlignMark? find_align(AlignMark[] marks, AlignKind kind) @local
 {
@@ -324,7 +407,7 @@ fn void align_declarations(String text, LineSpan[] lines, AlignMark[][] by_line,
 				sz op_col = column_before(text, span, op.offset);
 				sz code_end = span.end;
 				if (try comment = find_align(by_line[entry.line], TRAILING_COMMENT)) code_end = comment.offset;
-				sz line_col = span.indent_cols + (code_end - span.content);
+				sz line_col = column_of(text, span, code_end);
 				if (max_op_col > op_col && line_col <= config.max_line_length && line_col + max_op_col - op_col > config.max_line_length) max_op_col = 0;
 			}
 		}
@@ -339,7 +422,7 @@ fn void align_declarations(String text, LineSpan[] lines, AlignMark[][] by_line,
 			sz col = column_before(text, span, op.offset);
 			if (max_op_col > col)
 			{
-				inserts.push({ span.content + col - span.indent_cols, max_op_col - col });
+				inserts.push({ code_end_before(text, span, op.offset), max_op_col - col });
 				pads[index] += max_op_col - col;
 			}
 			if (negatives && text[op.offset] == '=')
@@ -363,7 +446,7 @@ fn void align_declarations(String text, LineSpan[] lines, AlignMark[][] by_line,
 			AlignMark? comment = find_align(by_line[entry.end], TRAILING_COMMENT);
 			if (catch comment) continue;
 			LineSpan span = lines[entry.end];
-			comment_cols[index] = span.indent_cols + comment.offset - span.content + (entry.end == entry.line ? pads[index] : 0);
+			comment_cols[index] = column_of(text, span, comment.offset) + (entry.end == entry.line ? pads[index] : 0);
 			max_comment_col = max(max_comment_col, comment_cols[index]);
 		}
 		if (!max_comment_col) continue;
