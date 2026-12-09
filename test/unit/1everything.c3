@@ -876,6 +876,7 @@ fn void legacy_function() @deprecated("Use compute_offset instead")
 }
 
 // Top-level conditional compilation with @feat
+$featdef FEATURE_TEST_GATED;
 fn void conditional_feature_fn() @feat(FEATURE_TEST_GATED)
 {
 }

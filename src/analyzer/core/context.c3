@@ -1,6 +1,11 @@
 module analyzer::core::context;
 import analyzer, std::io;
 
+<* The analyzer built as a command-line tool or for the web. *>
+$featdef ANALYZER_CLI;
+<* Diagnostics printed to stderr as they are reported. *>
+$featdef ANALYZER_PRINT;
+
 <*
  If target.os or target.arch is `UNKNOWN` it will be inferred
 *>
