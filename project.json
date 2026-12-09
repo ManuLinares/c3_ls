@@ -56,6 +56,6 @@
       ]
     }
   },
-  "cpu": "generic",
+  "x86cpu": "sse4",
   "opt": "O0"
 }
