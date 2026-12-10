@@ -142,7 +142,10 @@ jobs:
 
       # 7. Web Playground (WASM)
       - name: Setup Emscripten
-        uses: mymindstorm/setup-emsdk@v16
+        uses: emscripten-core/setup-emsdk@v16
+        with:
+          version: 7.0.4
+          actions-cache-folder: emsdk-cache
 
       - name: Build Web Playground
         run: c3c build web
