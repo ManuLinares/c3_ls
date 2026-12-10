@@ -43,10 +43,26 @@ jobs:
         run: echo "month=$(/bin/date -u '+%Y-%m')" >> $GITHUB_OUTPUT
         shell: bash
 
-      - name: Install Toolchains & Wine
+      - name: Install Toolchains
         run: |
           sudo apt-get update
-          sudo apt-get install -y musl-tools musl-dev gcc-aarch64-linux-gnu wine
+          sudo apt-get install -y musl-tools musl-dev libc6-dev-arm64-cross libgcc-15-dev-arm64-cross
+
+      - name: Cache Wine
+        id: cache-wine
+        uses: actions/cache@v6
+        with:
+          path: ~/wine
+          key: wine-11.0-amd64-wow64
+
+      - name: Fetch Wine
+        if: steps.cache-wine.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/wine
+          curl -fsSL https://github.com/Kron4ek/Wine-Builds/releases/download/11.0/wine-11.0-amd64-wow64.tar.xz | tar -xJ -C ~/wine --strip-components=1
+
+      - name: Add Wine to PATH
+        run: echo ~/wine/bin >> $GITHUB_PATH
 
       - name: Cache SDKs
         id: cache-sdks
@@ -64,6 +80,8 @@ jobs:
           c3c fetch-sdk macos --accept-license
 
       - name: Run Windows Test Suite (Wine)
+        env:
+          WINEDLLOVERRIDES: mscoree,mshtml=
         run: |
           c3c test -O1 --target windows-x64 --suppress-run
           STDLIB=$(c3c compile --build-env | sed -n 's/^Stdlib *: *//p')
@@ -80,7 +98,7 @@ jobs:
       # 2. Linux aarch64 (ARM64 Cross-compile)
       - name: Build Linux aarch64
         run: |
-          CRTBEGIN_DIR=$(dirname $(aarch64-linux-gnu-gcc -print-file-name=crtbegin.o))
+          CRTBEGIN_DIR=$(dirname /usr/lib/gcc-cross/aarch64-linux-gnu/*/crtbegin.o)
           c3c build --target linux-aarch64 -g0 -O3 --build-dir build-linux-arm64 --output-dir build-linux-arm64 --linux-crt /usr/aarch64-linux-gnu/lib --linux-crtbegin "$CRTBEGIN_DIR" -z "-s"
           tar -czvf dist/c3ls-linux-aarch64.tar.gz -C build-linux-arm64 c3ls
 
