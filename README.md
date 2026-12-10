@@ -1,6 +1,6 @@
-# c3_ls
+# c3ls
 
-C3 language server.
+C3 code formatter and LSP.
 
 ## build
 
@@ -10,7 +10,7 @@ requires `c3c` in your path.
 c3c build -O2
 ```
 
-binary is in `build/c3_ls`.
+binary is in `build/c3ls`.
 
 ## lsp flags
 
@@ -23,7 +23,7 @@ binary is in `build/c3_ls`.
 
 ### formatter flags
 
-`c3_ls --format [flags] [paths]`, compatible with [c3fmt](https://github.com/lmichaudel/c3fmt).
+`c3ls --format [flags] [paths]`, compatible with [c3fmt](https://github.com/lmichaudel/c3fmt).
 
 * `-i, --in-place`: rewrite files instead of printing them.
 * `--stdin`: read input from stdin.

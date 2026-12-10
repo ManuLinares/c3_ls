@@ -537,7 +537,7 @@ fn void? on_initialize(LspMessage* message, InitializeParams* params)
 			}
 		},
 		.serverInfo = {
-			.name = "c3_ls",
+			.name = "c3ls",
 			.version = env::PROJECT_VERSION,
 		},
 	});
@@ -864,11 +864,11 @@ fn void watch_project_configs()
 	foreach (i, name : config::CONFIG_NAMES) watchers[i] = { .globPattern = string::tformat("**/%s", name) };
 	LspRegisterCapabilityRequest request = {
 		.jsonrpc = "2.0",
-		.id = "c3_ls/watch-project-configs",
+		.id = "c3ls/watch-project-configs",
 		.method = "client/registerCapability",
 		.params.registrations = {
 			{
-				.id = "c3_ls/project-configs",
+				.id = "c3ls/project-configs",
 				.method = "workspace/didChangeWatchedFiles",
 				.registerOptions.watchers = watchers,
 			},

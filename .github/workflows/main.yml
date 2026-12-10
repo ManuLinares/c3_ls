@@ -75,40 +75,52 @@ jobs:
           MUSL_PATH=$(find /usr/lib -maxdepth 3 -name 'crt1.o' -path '*musl*' | head -1 | xargs dirname)
           c3c build -g0 -O3 --linux-libc=musl --linux-crt "$MUSL_PATH" --linux-crtbegin "$MUSL_PATH" --linker=builtin -z "-static" -z "-no-pie" -z "--no-dynamic-linker" -z "-s"
           mkdir -p dist
-          tar -czvf dist/c3_ls-linux-x86_64.tar.gz -C build c3_ls
+          tar -czvf dist/c3ls-linux-x86_64.tar.gz -C build c3ls
 
       # 2. Linux aarch64 (ARM64 Cross-compile)
       - name: Build Linux aarch64
         run: |
           CRTBEGIN_DIR=$(dirname $(aarch64-linux-gnu-gcc -print-file-name=crtbegin.o))
           c3c build --target linux-aarch64 -g0 -O3 --build-dir build-linux-arm64 --output-dir build-linux-arm64 --linux-crt /usr/aarch64-linux-gnu/lib --linux-crtbegin "$CRTBEGIN_DIR" -z "-s"
-          tar -czvf dist/c3_ls-linux-aarch64.tar.gz -C build-linux-arm64 c3_ls
+          tar -czvf dist/c3ls-linux-aarch64.tar.gz -C build-linux-arm64 c3ls
 
       # 3. Windows x86_64 (Cross-compile with static CRT)
       - name: Build Windows x86_64
         run: |
           c3c build --target windows-x64 -g0 -O3 --wincrt=static --build-dir build-win64 --output-dir build-win64
-          zip -j dist/c3_ls-windows-x86_64.zip build-win64/c3_ls.exe
+          zip -j dist/c3ls-windows-x86_64.zip build-win64/c3ls.exe
 
       # 4. Windows aarch64 (Cross-compile with static CRT)
       - name: Build Windows aarch64
         run: |
           c3c build --target windows-aarch64 -g0 -O3 --wincrt=static --build-dir build-win-arm64 --output-dir build-win-arm64
-          zip -j dist/c3_ls-windows-aarch64.zip build-win-arm64/c3_ls.exe
+          zip -j dist/c3ls-windows-aarch64.zip build-win-arm64/c3ls.exe
 
       # 5. macOS aarch64 (Apple Silicon)
       - name: Build macOS aarch64
         run: |
           c3c build --target macos-aarch64 -g0 -O3 --build-dir build-mac-arm64 --output-dir build-mac-arm64
-          chmod +x build-mac-arm64/c3_ls
-          tar -czvf dist/c3_ls-macos-aarch64.tar.gz -C build-mac-arm64 c3_ls
+          chmod +x build-mac-arm64/c3ls
+          tar -czvf dist/c3ls-macos-aarch64.tar.gz -C build-mac-arm64 c3ls
 
       # 6. macOS x86_64 (Intel)
       - name: Build macOS x86_64
         run: |
           c3c build --target macos-x64 -g0 -O3 --build-dir build-mac-x64 --output-dir build-mac-x64
-          chmod +x build-mac-x64/c3_ls
-          tar -czvf dist/c3_ls-macos-x86_64.tar.gz -C build-mac-x64 c3_ls
+          chmod +x build-mac-x64/c3ls
+          tar -czvf dist/c3ls-macos-x86_64.tar.gz -C build-mac-x64 c3ls
+
+      # Old c3_ls names for installers not yet updated; drop after the next tagged release
+      - name: Package legacy c3_ls assets
+        run: |
+          for t in build:linux-x86_64 build-linux-arm64:linux-aarch64 build-mac-arm64:macos-aarch64 build-mac-x64:macos-x86_64; do
+            tar -czvf "dist/c3_ls-${t#*:}.tar.gz" -C "${t%%:*}" --transform 's/^c3ls$/c3_ls/' c3ls
+          done
+          mkdir -p legacy
+          for t in build-win64:windows-x86_64 build-win-arm64:windows-aarch64; do
+            cp "${t%%:*}/c3ls.exe" legacy/c3_ls.exe
+            zip -j "dist/c3_ls-${t#*:}.zip" legacy/c3_ls.exe
+          done
 
       # 7. Web Playground (WASM)
       - name: Setup Emscripten

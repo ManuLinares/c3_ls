@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-c3_ls Performance, Latency & Reliability Benchmarking Harness.
+c3ls Performance, Latency & Reliability Benchmarking Harness.
 
 Profiles end-to-end response distributions, throughput, memory stability (RSS),
 and SLA compliance across all implemented server capabilities.
@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-DEFAULT_SERVER_BIN = os.path.join(os.path.dirname(__file__), "build", "c3_ls")
+DEFAULT_SERVER_BIN = os.path.join(os.path.dirname(__file__), "build", "c3ls")
 DEFAULT_PROJECT_ROOT = os.path.abspath(os.path.dirname(__file__))
 
 
@@ -634,8 +634,8 @@ def make_churn_source(iteration: int) -> str:
 # ============================================================================
 
 def main():
-    parser = argparse.ArgumentParser(description="Performance & Reliability Benchmarking Harness for c3_ls.")
-    parser.add_argument("--bin", default=DEFAULT_SERVER_BIN, help=f"Path to c3_ls binary (default: {DEFAULT_SERVER_BIN})")
+    parser = argparse.ArgumentParser(description="Performance & Reliability Benchmarking Harness for c3ls.")
+    parser.add_argument("--bin", default=DEFAULT_SERVER_BIN, help=f"Path to c3ls binary (default: {DEFAULT_SERVER_BIN})")
     parser.add_argument("--root", default=DEFAULT_PROJECT_ROOT, help=f"Project root directory (default: {DEFAULT_PROJECT_ROOT})")
     parser.add_argument("--rounds", type=int, default=5, help="Rounds per file in latency benchmark (default: 5)")
     parser.add_argument("--cycles", type=int, default=1000, help="Cycles in endurance stress run (default: 1000)")
@@ -659,7 +659,7 @@ def main():
     endpoints = build_endpoints()
 
     print("=" * 105)
-    print("                              c3_ls Benchmark & Profiling Suite")
+    print("                              c3ls Benchmark & Profiling Suite")
     print("=" * 105)
     print(f"Server Binary : {args.bin}")
     print(f"Workspace     : {args.root}")

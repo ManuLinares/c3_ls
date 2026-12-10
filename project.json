@@ -11,7 +11,7 @@
   "output": "build",
   "build-dir": "build",
   "targets": {
-    "c3_ls": {
+    "c3ls": {
       "type": "executable"
     },
     "web": {

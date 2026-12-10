@@ -20,10 +20,10 @@
       "preLaunchTask": "build-tests"
     },
     {
-      "name": "Attach to c3_ls",
+      "name": "Attach to c3ls",
       "type": "lldb",
       "request": "attach",
-      "program": "${workspaceFolder}/build/c3_ls",
+      "program": "${workspaceFolder}/build/c3ls",
       "pid": "${command:pickProcess}"
     }
   ],

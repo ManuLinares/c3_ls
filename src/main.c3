@@ -117,7 +117,7 @@ fn int main(String[] args)
 
 	if (cli.version)
 	{
-		io::printfn("c3_ls %s", env::PROJECT_VERSION);
+		io::printfn("c3ls %s", env::PROJECT_VERSION);
 		return 0;
 	}
 
