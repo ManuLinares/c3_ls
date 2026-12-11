@@ -133,23 +133,22 @@ fn LspLocation[]? find_implementations(LspProject* project, Uri uri, LspPosition
 }
 
 <*
- Methods named `method` of the interfaces `type` lists, and of their parents.
+ Interfaces `type` lists and, after them, their parents, each once.
 *>
-fn void? collect_interface_methods(AnalyzerContext* context, Node* type, String method, List{Node*}* visited, List{Node*}* found) @local
+fn Node*[]? all_interfaces(AnalyzerContext* context, Node* type) @local
 {
-	SourceFile* sf = source_file::file_of(context, type)!;
-	foreach (entry : declared_interfaces(type))
+	List{Node*} found;
+	found.tinit();
+	for (sz i = 0; i <= found.len(); i++)
 	{
-		if (try iface = type_named_by(context, sf, entry) && iface.kind == INTERFACE_DECL && !visited.contains(iface))
+		Node* owner = i ? found[i - 1] : type;
+		SourceFile* sf = source_file::file_of(context, owner)!;
+		foreach (entry : declared_interfaces(owner))
 		{
-			visited.push(iface);
-			foreach (candidate : iface.as(InterfaceDecl).methods)
-			{
-				if (try name = cursor::decl_name(candidate) && name.text == method) found.push(candidate);
-			}
-			collect_interface_methods(context, iface, method, visited, found)!;
+			if (try iface = type_named_by(context, sf, entry) && iface.kind == INTERFACE_DECL && !found.contains(iface)) found.push(iface);
 		}
 	}
+	return found.array_view();
 }
 
 <*
@@ -166,9 +165,14 @@ fn LspLocation[]? find_declarations(LspProject* project, Uri uri, LspPosition po
 	found.tinit();
 	if (try receiver = query::receiver_type_expr(decl) && try type = type_named_by(context, source_file::file_of(context, decl)!, receiver))
 	{
-		List{Node*} visited;
-		visited.tinit();
-		collect_interface_methods(context, type, cursor::decl_name(decl)!.text, &visited, &found)!;
+		String method = cursor::decl_name(decl)!.text;
+		foreach (iface : all_interfaces(context, type)!)
+		{
+			foreach (candidate : iface.as(InterfaceDecl).methods)
+			{
+				if (try name = cursor::decl_name(candidate) && name.text == method) found.push(candidate);
+			}
+		}
 	}
 	if (!found.len()) found.push(decl);
 
@@ -240,21 +244,13 @@ fn HierarchyItem[]? subtypes(LspProject* project, HierarchyItem item)
 *>
 fn String? missing_method_stubs(AnalyzerContext* context, Node* type)
 {
-	SourceFile* sf = source_file::file_of(context, type)!;
 	String type_name = cursor::decl_name(type)!.text;
-	List{Node*} interfaces;
-	interfaces.tinit();
-	foreach (entry : declared_interfaces(type))
-	{
-		if (try iface = type_named_by(context, sf, entry) && iface.kind == INTERFACE_DECL && !interfaces.contains(iface)) interfaces.push(iface);
-	}
 	DString stubs = dstring::temp();
 	List{String} seen;
 	seen.tinit();
-	for (sz i = 0; i < interfaces.len(); i++)
+	foreach (iface : all_interfaces(context, type)!)
 	{
-		SourceFile* iface_sf = source_file::file_of(context, interfaces[i])!;
-		foreach (method : interfaces[i].as(InterfaceDecl).methods)
+		foreach (method : iface.as(InterfaceDecl).methods)
 		{
 			String name = cursor::decl_name(method)!.text;
 			if (seen.contains(name) || @ok(own_method(context, type, name))) continue;
@@ -263,10 +259,6 @@ fn String? missing_method_stubs(AnalyzerContext* context, Node* type)
 			stubs.appendf("\n\nfn %s %s.%s(&self", declaration::node_text(context, fd.ret_type), type_name, name);
 			foreach (param : fd.params) stubs.appendf(", %s", declaration::node_text(context, param));
 			stubs.append(") @dynamic\n{\n\tunreachable(\"Not implemented\");\n}");
-		}
-		foreach (entry : declared_interfaces(interfaces[i]))
-		{
-			if (try parent = type_named_by(context, iface_sf, entry) && parent.kind == INTERFACE_DECL && !interfaces.contains(parent)) interfaces.push(parent);
 		}
 	}
 	return stubs.str_view();
