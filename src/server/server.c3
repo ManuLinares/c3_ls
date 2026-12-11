@@ -432,16 +432,16 @@ fn void? route(LspMessage* message) @local
 		case SYMBOL: on_document_symbol(message, &message.params.document_symbol)!;
 		case HOVER: on_hover(message, &message.params.hover)!;
 		case COMPLETION: on_completion(message, &message.params.completion)!;
-		case DEFINITION: on_definition(message, &message.params.definition)!;
-		case TYPE_DEFINITION: on_type_definition(message, &message.params.definition)!;
-		case IMPLEMENTATION: on_implementation(message, &message.params.definition)!;
-		case DECLARATION: on_declaration(message, &message.params.definition)!;
+		case DEFINITION: on_definition(message, &message.params.text_document_position)!;
+		case TYPE_DEFINITION: on_type_definition(message, &message.params.text_document_position)!;
+		case IMPLEMENTATION: on_implementation(message, &message.params.text_document_position)!;
+		case DECLARATION: on_declaration(message, &message.params.text_document_position)!;
 		case REFERENCES: on_references(message, &message.params.references)!;
-		case DOCUMENT_HIGHLIGHT: on_document_highlight(message, &message.params.document_highlight)!;
-		case PREPARE_CALL_HIER: on_prepare_call_hierarchy(message, &message.params.prepare_call_hierarchy)!;
+		case DOCUMENT_HIGHLIGHT: on_document_highlight(message, &message.params.text_document_position)!;
+		case PREPARE_CALL_HIER: on_prepare_call_hierarchy(message, &message.params.text_document_position)!;
 		case CALL_INCOMING: on_incoming_calls(message, &message.params.hierarchy_item)!;
 		case CALL_OUTGOING: on_outgoing_calls(message, &message.params.hierarchy_item)!;
-		case PREPARE_TYPE_HIER: on_prepare_type_hierarchy(message, &message.params.definition)!;
+		case PREPARE_TYPE_HIER: on_prepare_type_hierarchy(message, &message.params.text_document_position)!;
 		case TYPE_SUPERTYPES: on_supertypes(message, &message.params.hierarchy_item)!;
 		case TYPE_SUBTYPES: on_subtypes(message, &message.params.hierarchy_item)!;
 		case HELP: on_signature_help(message, &message.params.signature_help)!;
@@ -685,7 +685,7 @@ fn void? on_hover(LspMessage* message, HoverParams* params)
 	});
 }
 
-fn void? on_definition(LspMessage* message, GoToDefinitionParams* params)
+fn void? on_definition(LspMessage* message, TextDocumentPositionParams* params)
 {
 	Document doc = open_document(params.document.uri)!;
 	LspLocation[]? defs = definition::goto_definition(doc.project, doc.uri, params.position);
@@ -699,21 +699,21 @@ fn void? on_signature_help(LspMessage* message, SignatureHelpParams* params)
 	respond{SignatureHelpResult}(message, help_res ?? { .signatures = {} });
 }
 
-fn void? on_type_definition(LspMessage* message, GoToDefinitionParams* params)
+fn void? on_type_definition(LspMessage* message, TextDocumentPositionParams* params)
 {
 	Document doc = open_document(params.document.uri)!;
 	LspLocation[]? defs = definition::goto_type_definition(doc.project, doc.uri, params.position);
 	respond{LspLocation[]}(message, defs ?? {});
 }
 
-fn void? on_declaration(LspMessage* message, GoToDefinitionParams* params)
+fn void? on_declaration(LspMessage* message, TextDocumentPositionParams* params)
 {
 	Document doc = open_document(params.document.uri)!;
 	LspLocation[]? found = implementation::find_declarations(doc.project, doc.uri, params.position);
 	respond{LspLocation[]}(message, found ?? {});
 }
 
-fn void? on_implementation(LspMessage* message, GoToDefinitionParams* params)
+fn void? on_implementation(LspMessage* message, TextDocumentPositionParams* params)
 {
 	Document doc = open_document(params.document.uri)!;
 	LspLocation[]? found = implementation::find_implementations(doc.project, doc.uri, params.position);
@@ -734,16 +734,16 @@ fn void? on_references(LspMessage* message, ReferenceParams* params)
 	respond{LspLocation[]}(message, refs ?? {});
 }
 
-fn void? on_document_highlight(LspMessage* message, DocumentHighlightParams* params)
+fn void? on_document_highlight(LspMessage* message, TextDocumentPositionParams* params)
 {
-	Document doc = open_document(params.text_document.uri)!;
+	Document doc = open_document(params.document.uri)!;
 	DocumentHighlight[]? highlights = references::highlights(doc.project, doc.uri, params.position);
 	respond{DocumentHighlight[]}(message, highlights ?? {});
 }
 
-fn void? on_prepare_call_hierarchy(LspMessage* message, CallHierarchyPrepareParams* params)
+fn void? on_prepare_call_hierarchy(LspMessage* message, TextDocumentPositionParams* params)
 {
-	Document doc = open_document(params.text_document.uri)!;
+	Document doc = open_document(params.document.uri)!;
 	HierarchyItem[]? items = call_hierarchy::prepare(doc.project, doc.uri, params.position);
 	respond{HierarchyItem[]}(message, items ?? {});
 }
@@ -762,7 +762,7 @@ fn void? on_outgoing_calls(LspMessage* message, HierarchyItemParams* params)
 	respond{CallHierarchyOutgoingCall[]}(message, calls ?? {});
 }
 
-fn void? on_prepare_type_hierarchy(LspMessage* message, GoToDefinitionParams* params)
+fn void? on_prepare_type_hierarchy(LspMessage* message, TextDocumentPositionParams* params)
 {
 	Document doc = open_document(params.document.uri)!;
 	HierarchyItem[]? items = implementation::prepare_type_hierarchy(doc.project, doc.uri, params.position);

@@ -125,7 +125,7 @@ fn LspLocation[]? goto_type_definition(LspProject* project, Uri uri, LspPosition
 {
 	SourceFile* sf = project.workspace.get_source_file_by_path(uri.path)!;
 	AnalyzerContext* context = project.workspace.ctx;
-	Location loc = { (int)pos.line, (int)pos.character };
+	Location loc = analysis::to_location(pos);
 	Node* node = query::node_at(sf, loc)!;
 
 	String type;

@@ -243,13 +243,25 @@ fn List{CandidateHeader} find_candidate_c_headers(LspProject* project, String mo
 }
 
 <*
+ Edit inserting `text` at `at` in the document `uri`.
+*>
+fn WorkspaceEdit* insertion(Uri uri, LspPosition at, String text) @local
+{
+	TextEdit[] edits = alloc::new_array(tmem, TextEdit, 1);
+	edits[0] = { { at, at }, text };
+	TextDocumentEdit[] changes = alloc::new_array(tmem, TextDocumentEdit, 1);
+	changes[0] = { .textDocument = { .uri = uri.to_raw_string(tmem) }, .edits = edits };
+	return alloc::new(tmem, WorkspaceEdit, { .documentChanges = changes });
+}
+
+<*
  Inserts `import module_path;` right after the `module` declaration of the section holding
  `diag`: after its `;`, where no comment can be open.
 *>
 fn CodeAction? add_import(LspProject* project, Uri uri, LspDiagnostic diag, String module_path) @local
 {
 	SourceFile* sf = project.workspace.get_source_file_by_path(uri.path)!;
-	Location at = { (int)diag.range.start.line, (int)diag.range.start.character };
+	Location at = analysis::to_location(diag.range.start);
 	Node* section;
 	foreach (stmt : sf.ast.statements)
 	{
@@ -263,10 +275,6 @@ fn CodeAction? add_import(LspProject* project, Uri uri, LspDiagnostic diag, Stri
 		insert_at = analysis::to_lsp_range(section.range).end;
 		text = string::tformat("\nimport %s;", module_path);
 	}
-	TextEdit[] edits = alloc::new_array(tmem, TextEdit, 1);
-	edits[0] = { { insert_at, insert_at }, text };
-	TextDocumentEdit[] changes = alloc::new_array(tmem, TextDocumentEdit, 1);
-	changes[0] = { .textDocument = { .uri = uri.to_raw_string(tmem) }, .edits = edits };
 	LspDiagnostic[] related = alloc::new_array(tmem, LspDiagnostic, 1);
 	related[0] = diag;
 	return {
@@ -274,7 +282,7 @@ fn CodeAction? add_import(LspProject* project, Uri uri, LspDiagnostic diag, Stri
 		.kind = "quickfix",
 		.diagnostics = related,
 		.isPreferred = true,
-		.edit = alloc::new(tmem, WorkspaceEdit, { .documentChanges = changes }),
+		.edit = insertion(uri, insert_at, text),
 	};
 }
 
@@ -285,7 +293,7 @@ fn CodeAction? implement_interface_methods(LspProject* project, Uri uri, LspPosi
 {
 	SourceFile* sf = project.workspace.get_source_file_by_path(uri.path)!;
 	AnalyzerContext* context = project.workspace.ctx;
-	Location at = { (int)pos.line, (int)pos.character };
+	Location at = analysis::to_location(pos);
 	foreach (stmt : sf.ast.statements)
 	{
 		if (!stmt.range.contains(at) || stmt.kind == INTERFACE_DECL) continue;
@@ -296,14 +304,10 @@ fn CodeAction? implement_interface_methods(LspProject* project, Uri uri, LspPosi
 		sz next = (sz)stmt.range.end.line + 1;
 		if (next < lines.len && lines[next].trim().len) stubs = stubs.tconcat("\n");
 		LspPosition end = analysis::to_lsp_range(stmt.range).end;
-		TextEdit[] edits = alloc::new_array(tmem, TextEdit, 1);
-		edits[0] = { { end, end }, stubs };
-		TextDocumentEdit[] changes = alloc::new_array(tmem, TextDocumentEdit, 1);
-		changes[0] = { .textDocument = { .uri = uri.to_raw_string(tmem) }, .edits = edits };
 		return {
 			.title = "Implement missing interface methods",
 			.kind = "quickfix",
-			.edit = alloc::new(tmem, WorkspaceEdit, { .documentChanges = changes }),
+			.edit = insertion(uri, end, stubs),
 		};
 	}
 	return NOT_FOUND~;

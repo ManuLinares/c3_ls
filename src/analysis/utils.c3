@@ -137,6 +137,17 @@ fn LspRange to_lsp_range(Range r)
 	};
 }
 
+fn Location to_location(LspPosition pos) => { (int)pos.line, (int)pos.character };
+
+<*
+ Declaration of the symbol at `pos` in the file `uri` names.
+*>
+fn Node*? decl_at(LspProject* project, Uri uri, LspPosition pos)
+{
+	SourceFile* sf = project.workspace.get_source_file_by_path(uri.path)!;
+	return query::resolve_symbol_at(project.workspace.ctx, sf, to_location(pos));
+}
+
 <*
  Adds the symbol `name` when it contains `query_lower`, ignoring case; nothing for an empty name.
 *>
@@ -287,6 +298,5 @@ fn Node*? hierarchy_decl(LspProject* project, HierarchyItem item)
 {
 	Uri u = uri::parse(tmem, item.uri)!;
 	SourceFile* sf = project.workspace.get_source_file_by_path(u.path)!;
-	Location at = { (int)item.selection_range.start.line, (int)item.selection_range.start.character };
-	return query::resolve_symbol_at(project.workspace.ctx, sf, at);
+	return query::resolve_symbol_at(project.workspace.ctx, sf, to_location(item.selection_range.start));
 }

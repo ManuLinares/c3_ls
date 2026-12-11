@@ -63,9 +63,9 @@ fn void test_decode_definition()
 	assert(res.message.method == DEFINITION);
 	assert(res.message.id);
 	assert(res.message.id.i == 11);
-	assert(res.message.params.definition.document.uri == "file:///test.c3");
-	assert(res.message.params.definition.position.line == 2);
-	assert(res.message.params.definition.position.character == 4);
+	assert(res.message.params.text_document_position.document.uri == "file:///test.c3");
+	assert(res.message.params.text_document_position.position.line == 2);
+	assert(res.message.params.text_document_position.position.character == 4);
 }
 
 fn void test_decode_completion()

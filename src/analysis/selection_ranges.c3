@@ -12,7 +12,7 @@ fn SelectionRange[]? get_selection_ranges(LspProject* project, Uri uri, LspPosit
 	foreach (i, pos : positions)
 	{
 		found[i].range = { pos, pos };
-		Node*? node = query::node_at(sf, { (int)pos.line, (int)pos.character });
+		Node*? node = query::node_at(sf, analysis::to_location(pos));
 		if (catch node) continue;
 		SelectionRange* outer;
 		Range outer_range;

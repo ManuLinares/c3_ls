@@ -18,10 +18,10 @@ enum MessageKind : char (String name, typeid params)
 	SYMBOL              { "textDocument/documentSymbol", DocumentSymbolParams },
 	HOVER               { "textDocument/hover", HoverParams },
 	COMPLETION          { "textDocument/completion", CompletionParams },
-	DEFINITION          { "textDocument/definition", GoToDefinitionParams },
-	DECLARATION         { "textDocument/declaration", GoToDefinitionParams },
+	DEFINITION          { "textDocument/definition", TextDocumentPositionParams },
+	DECLARATION         { "textDocument/declaration", TextDocumentPositionParams },
 	REFERENCES          { "textDocument/references", ReferenceParams },
-	DOCUMENT_HIGHLIGHT  { "textDocument/documentHighlight", DocumentHighlightParams },
+	DOCUMENT_HIGHLIGHT  { "textDocument/documentHighlight", TextDocumentPositionParams },
 	HELP                { "textDocument/signatureHelp", SignatureHelpParams },
 	RENAME              { "textDocument/rename", RenameParams },
 	PREPARE_RENAME      { "textDocument/prepareRename", PrepareRenameParams },
@@ -35,15 +35,15 @@ enum MessageKind : char (String name, typeid params)
 	CODE_LENS_RESOLVE   { "textDocument/codeLens/resolve", void },
 	FOLDING_RANGE       { "textDocument/foldingRange", FoldingRangeParams },
 	SELECTION_RANGE     { "textDocument/selectionRange", SelectionRangeParams },
-	TYPE_DEFINITION     { "textDocument/typeDefinition", GoToDefinitionParams },
-	IMPLEMENTATION      { "textDocument/implementation", GoToDefinitionParams },
+	TYPE_DEFINITION     { "textDocument/typeDefinition", TextDocumentPositionParams },
+	IMPLEMENTATION      { "textDocument/implementation", TextDocumentPositionParams },
 	INLAY_HINT          { "textDocument/inlayHint", InlayHintParams },
 	INLAY_HINT_RESOLVE  { "textDocument/inlayHint/resolve", void },
 	DIAGNOSTIC          { "textDocument/diagnostic", void },
 	SEM_TOKENS_RANGE    { "textDocument/semanticTokens/range", void },
 	SEM_TOKENS_DELTA    { "textDocument/semanticTokens/full/delta", void },
-	PREPARE_CALL_HIER   { "textDocument/prepareCallHierarchy", CallHierarchyPrepareParams },
-	PREPARE_TYPE_HIER   { "textDocument/prepareTypeHierarchy", GoToDefinitionParams },
+	PREPARE_CALL_HIER   { "textDocument/prepareCallHierarchy", TextDocumentPositionParams },
+	PREPARE_TYPE_HIER   { "textDocument/prepareTypeHierarchy", TextDocumentPositionParams },
 	LINKED_EDITING      { "textDocument/linkedEditingRange", void },
 	MONIKER             { "textDocument/moniker", void },
 
@@ -209,7 +209,7 @@ struct HoverParams
 	LspPosition position;
 }
 
-struct GoToDefinitionParams
+struct TextDocumentPositionParams
 {
 	TextDocumentIdentifier document @Json("textDocument");
 	LspPosition position;
@@ -237,18 +237,6 @@ struct SelectionRangeParams
 {
 	TextDocumentIdentifier text_document @Json("textDocument");
 	LspPosition[] positions;
-}
-
-struct DocumentHighlightParams
-{
-	TextDocumentIdentifier text_document @Json("textDocument");
-	LspPosition position;
-}
-
-struct CallHierarchyPrepareParams
-{
-	TextDocumentIdentifier text_document @Json("textDocument");
-	LspPosition position;
 }
 
 struct HierarchyItemParams
@@ -353,12 +341,10 @@ union MessageParams
 	HoverParams hover;
 	CompletionParams completion;
 	CompletionItem completion_resolve;
-	GoToDefinitionParams definition;
+	TextDocumentPositionParams text_document_position;
 	SignatureHelpParams signature_help;
 	ReferenceParams references;
-	DocumentHighlightParams document_highlight;
 	SelectionRangeParams selection_range;
-	CallHierarchyPrepareParams prepare_call_hierarchy;
 	HierarchyItemParams hierarchy_item;
 	PrepareRenameParams prepare_rename;
 	RenameParams rename;

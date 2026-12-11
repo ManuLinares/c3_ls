@@ -110,9 +110,8 @@ fn Node*? owning_interface(AnalyzerContext* context, Node* decl) @local
 *>
 fn LspLocation[]? find_implementations(LspProject* project, Uri uri, LspPosition pos)
 {
-	SourceFile* sf = project.workspace.get_source_file_by_path(uri.path)!;
 	AnalyzerContext* context = project.workspace.ctx;
-	Node* decl = query::resolve_symbol_at(context, sf, { (int)pos.line, (int)pos.character })!;
+	Node* decl = analysis::decl_at(project, uri, pos)!;
 
 	List{Node*} found;
 	found.tinit();
@@ -157,9 +156,8 @@ fn Node*[]? all_interfaces(AnalyzerContext* context, Node* type) @local
 *>
 fn LspLocation[]? find_declarations(LspProject* project, Uri uri, LspPosition pos)
 {
-	SourceFile* sf = project.workspace.get_source_file_by_path(uri.path)!;
 	AnalyzerContext* context = project.workspace.ctx;
-	Node* decl = query::resolve_symbol_at(context, sf, { (int)pos.line, (int)pos.character })!;
+	Node* decl = analysis::decl_at(project, uri, pos)!;
 
 	List{Node*} found;
 	found.tinit();
@@ -206,8 +204,7 @@ fn HierarchyItem[] items_of(AnalyzerContext* context, Node*[] decls) @local
 
 fn HierarchyItem[]? prepare_type_hierarchy(LspProject* project, Uri uri, LspPosition pos)
 {
-	SourceFile* sf = project.workspace.get_source_file_by_path(uri.path)!;
-	Node* decl = query::resolve_symbol_at(project.workspace.ctx, sf, { (int)pos.line, (int)pos.character })!;
+	Node* decl = analysis::decl_at(project, uri, pos)!;
 	return is_type(decl) ? items_of(project.workspace.ctx, { decl }) : {};
 }
 

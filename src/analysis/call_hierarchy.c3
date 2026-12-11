@@ -65,8 +65,7 @@ fn ChildVisitResult exit(Node* node, Node* parent, void* data) @local
 
 fn HierarchyItem[]? prepare(LspProject* project, Uri uri, LspPosition pos)
 {
-	SourceFile* sf = project.workspace.get_source_file_by_path(uri.path)!;
-	Node* decl = query::resolve_symbol_at(project.workspace.ctx, sf, { (int)pos.line, (int)pos.character })!;
+	Node* decl = analysis::decl_at(project, uri, pos)!;
 	if (!is_callable(decl)) return {};
 	HierarchyItem[] items = alloc::new_array(tmem, HierarchyItem, 1);
 	items[0] = analysis::hierarchy_item(project.workspace.ctx, decl)!;

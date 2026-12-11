@@ -156,7 +156,7 @@ fn String decl_symbol_name(Node* decl_node)
 fn DocumentHighlight[]? highlights(LspProject* project, Uri uri, LspPosition pos)
 {
 	SourceFile* sf = project.workspace.get_source_file_by_path(uri.path)!;
-	Node* decl_node = query::resolve_symbol_at(project.workspace.ctx, sf, { (int)pos.line, (int)pos.character })!;
+	Node* decl_node = query::resolve_symbol_at(project.workspace.ctx, sf, analysis::to_location(pos))!;
 	String symbol_name = decl_symbol_name(decl_node);
 	if (symbol_name.len == 0) return {};
 
