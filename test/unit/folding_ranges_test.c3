@@ -109,3 +109,44 @@ fn void comment_markers_in_line_comments_and_strings_not_folded()
 		assert(r.kind != "comment", "comment fold %d-%d", r.startLine, r.endLine);
 	}
 }
+
+fn void each_module_of_a_file_folds()
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+	proj.workspace.process_file("/virtual/modules.c3", "module a;\nimport std::io;\nfn void f()\n{\n\tio::printn(\"a\");\n}\n\nmodule b;\nfn int g() => 1;\nint h = 2;\n");
+	FoldingRange[] ranges = folding_ranges::get_folding_ranges(&proj, uri::from_file_path(tmem, "/virtual/modules.c3"))!!;
+	bool found_a;
+	bool found_b;
+	foreach (r : ranges)
+	{
+		if (r.kind == "region" && r.startLine == 0 && r.endLine == 5) found_a = true;
+		if (r.kind == "region" && r.startLine == 7 && r.endLine == 9) found_b = true;
+	}
+	assert(found_a);
+	assert(found_b);
+}
+
+fn void a_single_module_does_not_fold()
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+	proj.workspace.process_file("/virtual/one_module.c3", "module a;\nfn void f()\n{\n\tint x;\n}\nint h = 2;\n");
+	foreach (r : folding_ranges::get_folding_ranges(&proj, uri::from_file_path(tmem, "/virtual/one_module.c3"))!!) assert(r.startLine != 0);
+}
+
+fn void a_documented_module_folds_from_its_module_line()
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+	proj.workspace.process_file("/virtual/doc_modules.c3", "module a;\nfn void f() {}\n\n<*\n Docs for b.\n*>\nmodule b;\nfn int g() => 1;\nint h = 2;\n");
+	bool found;
+	foreach (r : folding_ranges::get_folding_ranges(&proj, uri::from_file_path(tmem, "/virtual/doc_modules.c3"))!!)
+	{
+		if (r.kind == "region" && r.startLine == 6 && r.endLine == 8) found = true;
+	}
+	assert(found);
+}

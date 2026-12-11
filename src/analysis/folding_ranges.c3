@@ -118,6 +118,26 @@ fn FoldingRange[]? get_folding_ranges(LspProject* project, Uri uri)
 		folds.add((uint)import_start, (uint)import_end, "imports");
 	}
 
+	// A file holding several modules folds each, from its `module` line, past the docs its
+	// range includes, to its last statement.
+	sz modules;
+	foreach (stmt : sf.ast.statements) if (stmt.kind == MODULE_DECL) modules++;
+	if (modules > 1)
+	{
+		int start = -1;
+		int end;
+		foreach (stmt : sf.ast.statements)
+		{
+			if (stmt.kind == MODULE_DECL)
+			{
+				if (start >= 0) folds.add((uint)start, (uint)end, "region");
+				start = (stmt.as(ModuleDecl).path.get() ?? stmt).range.start.line;
+			}
+			end = stmt.range.end.line;
+		}
+		folds.add((uint)start, (uint)end, "region");
+	}
+
 	foreach (stmt : sf.ast.statements)
 	{
 		if (!stmt || stmt.kind == ERROR) continue;
