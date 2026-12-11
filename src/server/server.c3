@@ -219,17 +219,27 @@ fn LspDiagnostic[] diagnostics_for_path(String file_path, LspWorkspace* ws)
 {
 	String norm_path = uri::normalize_path(tmem, file_path);
 	LspWorkspace* owner = ws;
+	LspProject* owner_project;
 	project_manager.@each_project(; LspProject* p)
 	{
 		if (try f = p.files.get(norm_path))
 		{
-			if (f && !f.is_library) owner = &p.workspace;
+			if (f && !f.is_library)
+			{
+				owner = &p.workspace;
+				owner_project = p;
+			}
 		}
 	};
 
 	List{LspDiagnostic} all;
 	all.tinit();
 	all.push_all(owner.get_diagnostics(file_path));
+	// c3c checks a file outside any project only when it needs nothing a build supplies.
+	if (owner_project == &project_manager.default_project && !is_stdlib_file(file_path) && !owner_project.checks_alone(norm_path))
+	{
+		all.push({ .severity = 3, .source = "c3ls", .message = "Not in a project: compiler checks are off. Add a project.json for full diagnostics." });
+	}
 	project_manager.@each_project(; LspProject* p)
 	{
 		if (&p.workspace != owner)

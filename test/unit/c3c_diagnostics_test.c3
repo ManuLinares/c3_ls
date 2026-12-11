@@ -235,7 +235,7 @@ fn void test_c3c_diagnostic_covers_token()
  Runs `run_c3c_diagnostics` for `file` in a project rooted at `root`, with a compiler that
  reports its own arguments as an error on `file`, and returns that message.
 *>
-macro String @c3c_args_for(String dir, String root, String file, String[] sources = {})
+macro String @c3c_args_for(String dir, String root, String file, String[] sources = {}, String text = "")
 {
 	String script = string::tformat("%s/fake_c3c", dir);
 	file::save(script, string::tformat("#!/bin/sh\necho '> BEGINLSP'\necho \"> LSPERR|error|\\\"%s\\\"|1|1|\\\"$*\\\"\"\necho '> ENDLSP-OK'\n", file))!!;
@@ -253,6 +253,7 @@ macro String @c3c_args_for(String dir, String root, String file, String[] source
 		proj.config.sources = alloc::alloc_array(mem, String, sources.len);
 		foreach (i, source : sources) proj.config.sources[i] = source.copy(mem);
 	}
+	if (text.len) proj.workspace.process_file(file, text);
 	proj.run_c3c_diagnostics(file);
 	LspDiagnostic[] diags = proj.workspace.get_diagnostics(file);
 	return diags.len == 1 ? diags[0].message.copy(tmem) : "";
@@ -273,7 +274,9 @@ fn void test_c3c_checks_stdlib_and_standalone_files() => @pool()
 		test::eq(stdlib_args, "compile -C - --lsp --warn-builtin=no");
 
 		String lone = string::tformat("%s/lone.c3", d);
-		test::eq(@c3c_args_for(d, "", lone), string::tformat("compile -C %s --lsp --warn-builtin=no", lone));
+		test::eq(@c3c_args_for(d, "", lone, text: "module lone;\n"), string::tformat("compile -C %s --lsp --warn-builtin=no", lone));
+		// A free file that needs a build is not checked alone: only the analyzer reports on it.
+		test::eq(@c3c_args_for(d, "", lone, text: "module lone;\nimport mylib;\n"), "No module 'mylib' found");
 
 		String project_build = string::tformat("--path %s build --lsp --warn-builtin=no", d);
 		String[] sources = { "src/**" };
@@ -300,7 +303,7 @@ fn void test_c3c_run_closes_handles() => @pool()
 		defer (void)path::rmtree(dir);
 		String file = string::tformat("%s/lone.c3", (String)dir);
 		sz before = path::ls(tmem, path::tnew("/proc/self/fd")!!)!!.len();
-		for (int i = 0; i < 3; i++) (void)@c3c_args_for((String)dir, "", file);
+		for (int i = 0; i < 3; i++) (void)@c3c_args_for((String)dir, "", file, text: "module lone;\n");
 		test::eq(path::ls(tmem, path::tnew("/proc/self/fd")!!)!!.len(), before);
 	$endif
 }
@@ -388,6 +391,7 @@ fn void test_c3c_uses_lsp2_when_supported() => @pool()
 		LspProject proj;
 		proj.init(mem);
 		defer proj.free();
+		proj.workspace.process_file(file, "module lone;\n");
 		proj.run_c3c_diagnostics(file);
 		LspDiagnostic[] diags = proj.workspace.get_diagnostics(file);
 		test::eq(diags.len, 1);

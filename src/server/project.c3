@@ -11,8 +11,7 @@ import std::os::win32;
 import libc;
 
 import lsp::server, lsp::utils;
-import analyzer::core::source_file;
-import analyzer::core::context;
+import analyzer;
 import uri;
 
 struct LspFile
@@ -556,6 +555,72 @@ fn void Process.close_stdin(&self)
 }
 
 <*
+ Whether c3c can check the free file at `path` alone: it imports only stdlib modules and uses
+ nothing a build supplies, as `$include`, `$exec`, `$embed` or features.
+*>
+fn bool LspProject.checks_alone(&self, String path)
+{
+	SourceFile*? sf = self.workspace.get_source_file_by_path(path);
+	if (catch sf) return false;
+	if (!sf.lexer) return false;
+	foreach (token : sf.lexer.tokens)
+	{
+		switch (token.kind)
+		{
+			case CT_INCLUDE:
+			case CT_EXEC:
+			case CT_EMBED:
+			case CT_FEATURE:
+			case CT_FEATDEF:
+				return false;
+			case AT_IDENT:
+				if ((AttributeKind::lookup_field(str, token.value) ?? AttributeKind.NONE) == FEAT) return false;
+			default:
+				break;
+		}
+	}
+	AnalyzerContext* ctx = self.workspace.ctx;
+	foreach (stmt : sf.ast.statements)
+	{
+		if (!stmt || stmt.kind != IMPORT_DECL) continue;
+		foreach (path_node : stmt.as(ImportDecl).paths)
+		{
+			if (!path_node || path_node.kind != PATH_EXPR) continue;
+			String name = path_node.as(PathExpr).path.text.strip_suffix("::");
+			// Matched as the analyzer resolves imports: the module, its submodules, or one ending in it.
+			String prefix = string::tformat("%s::", name);
+			String suffix = string::tformat("::%s", name);
+			bool found;
+			ctx.modules.@each(; mod_name, mod)
+			{
+				if (mod_name == name || mod_name.starts_with(prefix) || mod_name.ends_with(suffix))
+				{
+					found = true;
+					// A file without a `module` line declares only nodes, in the module named after it.
+					foreach (decl : mod.module_decls)
+					{
+						if (!is_stdlib_node(ctx, (Node*)decl)) return false;
+					}
+					foreach (node : mod.nodes)
+					{
+						if (!is_stdlib_node(ctx, node)) return false;
+					}
+				}
+			};
+			if (!found) return false;
+		}
+	}
+	return true;
+}
+
+fn bool is_stdlib_node(AnalyzerContext* ctx, Node* node) @local
+{
+	SourceFile*? owner = source_file::file_of(ctx, node);
+	if (catch owner) return false;
+	return server::is_stdlib_file(owner.path);
+}
+
+<*
  Runs c3c on what `user_file_path` belongs to and keeps its diagnostics: the project's build,
  the whole stdlib for a stdlib file, or the file alone outside a project.
 *>
@@ -576,6 +641,8 @@ fn void LspProject.run_c3c_diagnostics(&self, String user_file_path) => @pool()
 		case stdlib_only:
 			cmd.push_all({ "compile", "-C", "-" });
 		case self.config.root_path.len == 0:
+			if (!self.checks_alone(user_file_path)) return;
+			cmd.push_all({ "compile", "-C", user_file_path });
 		case !self.builds_file(user_file_path):
 			cmd.push_all({ "compile", "-C", user_file_path });
 		default:
