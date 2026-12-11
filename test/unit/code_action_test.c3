@@ -63,6 +63,18 @@ fn void a_missing_import_is_added_to_the_module_needing_it() @test
 	test::eq(edit.newText, "\nimport std::collections::list;");
 }
 
+fn void the_analyzer_hint_offers_the_import_too() @test
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+	proj.workspace.process_file("/virtual/imports.c3", TWO_MODULES);
+	LspDiagnostic diag = { .range = { { 9, 1 }, { 9, 5 } }, .severity = 1, .source = "c3-analyzer", .message = "Did you mean the struct 'List' in module std::collections::list? If so please add 'import std::collections::list'." };
+	CodeAction[] actions = code_actions::get_code_actions(&proj, uri::from_file_path(tmem, "/virtual/imports.c3"), { .range = { { 9, 1 }, { 9, 1 } }, .context = { .diagnostics = { diag } } })!!;
+	test::eq(actions.len, 1);
+	test::eq(actions[0].title, "Add 'import std::collections::list;'");
+}
+
 fn void one_import_is_offered_once() @test
 {
 	LspProject proj;

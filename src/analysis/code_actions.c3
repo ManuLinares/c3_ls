@@ -336,8 +336,8 @@ fn CodeAction[]? get_code_actions(LspProject* project, Uri uri, CodeActionParams
 
 	foreach (diag : params.context.diagnostics)
 	{
-		// c3c names the import an unknown name needs: "If so please add 'import std::io'".
-		if (diag.source == "c3c")
+		// c3c and the analyzer name the import an unknown name needs: "If so please add 'import std::io'".
+		if (diag.source == "c3c" || diag.source == "c3-analyzer")
 		{
 			if (try at = diag.message.index_of("please add 'import "))
 			{
