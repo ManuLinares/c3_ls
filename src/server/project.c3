@@ -334,6 +334,20 @@ fn void LspProject.close_file(&self, DocumentUri document)
 }
 
 <*
+ The modules the file at `path` declares and what it registers in them, in the order it declares them.
+*>
+fn String[] LspProject.declarations(&self, String path)
+{
+	FileState*? state = self.workspace.ctx.file_states.get_ref(path);
+	if (catch state) return {};
+	List{String} out;
+	out.tinit(state.modules.len() + state.registrations.len());
+	foreach (mod : state.modules) out.push(mod.name.tcopy());
+	foreach (r : state.registrations) out.push(string::tformat("%s %s", r.map, r.key));
+	return out.array_view();
+}
+
+<*
  Stops tracking the file at `path`: drops its c3c diagnostics and parsed source, and frees it.
 *>
 fn void LspProject.evict(&self, String path)
@@ -344,10 +358,13 @@ fn void LspProject.evict(&self, String path)
 	self.workspace.clear_diagnostics_for_path(path);
 	// Clears the file's errors in the editor.
 	server::publish_diagnostics_for_path(file.uri.path, &self.workspace);
+	bool declares = self.declarations(path).len > 0;
 	if (try sf = self.workspace.get_source_file_by_path(path)) source_file::free(self.workspace.ctx, sf);
 	file.free(self.allocator);
 	alloc::free(self.allocator, file);
 	(void)self.files.remove(path);
+	// The open files resolving names against its declarations are analyzed again.
+	if (declares) self.requeue_user_files();
 }
 
 fn void LspProject.save_file(&self, DocumentUri document) => @pool()
@@ -622,12 +639,17 @@ fn void LspProject.update(&self)
 		if (queued.add(f.path.len > 0 ? f.path : f.uri)) latest.push(f);
 	}
 	latest.reverse();
-	FileInput[] files = latest.array_view();
 	defer self.process_queue.clear();
 
-	// Pass 1: Parse and register all AST nodes across queued files into global workspace registry
-	foreach (f : files)
+	// Pass 1: Parse and register all AST nodes across queued files into global workspace registry.
+	// Imports and names resolve against the declarations of every file, so when a file's declarations
+	// change the other open files are analyzed again too.
+	bool declarations_changed;
+	for (sz i = 0; i < latest.len(); i++)
 	{
+		FileInput f = latest[i];
+		String target_path = f.path.len > 0 ? f.path : f.uri;
+		String[] old_declarations = self.declarations(target_path);
 		String text = f.source_text;
 		if (text.len == 0 && f.path.len > 0)
 		{
@@ -638,7 +660,6 @@ fn void LspProject.update(&self)
 		}
 		if (text.len > 0)
 		{
-			String target_path = f.path.len > 0 ? f.path : f.uri;
 			self.workspace.parse_and_register_file(target_path, text);
 			// `@feat` sees the project's features, those of the target built for this file, and TESTING in test files.
 			if (try sf = self.workspace.get_source_file_by_path(target_path))
@@ -652,7 +673,17 @@ fn void LspProject.update(&self)
 				context::set_features(self.workspace.ctx, sf, features.array_view());
 			}
 		}
+		if (declarations_changed || old_declarations == self.declarations(target_path)) continue;
+		declarations_changed = true;
+		self.files.@each(; path, file)
+		{
+			if (file && !file.is_library && queued.add(file.uri.path))
+			{
+				latest.push({ .source_text = file.text, .uri = file.uri.path, .path = file.uri.path });
+			}
+		};
 	}
+	FileInput[] files = latest.array_view();
 
 	// Pass 2: Execute semantic analysis only on user files
 	foreach (f : files)
