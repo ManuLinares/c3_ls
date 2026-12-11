@@ -212,6 +212,12 @@ struct SymbolInformation
 	String containerName;
 }
 
+struct SelectionRange
+{
+	LspRange range;
+	SelectionRange* parent @JsonOmitEmpty;
+}
+
 struct DocumentHighlight
 {
 	LspRange range;

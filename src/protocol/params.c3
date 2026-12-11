@@ -34,7 +34,7 @@ enum MessageKind : char (String name, typeid params)
 	CODE_LENS           { "textDocument/codeLens", void },
 	CODE_LENS_RESOLVE   { "textDocument/codeLens/resolve", void },
 	FOLDING_RANGE       { "textDocument/foldingRange", FoldingRangeParams },
-	SELECTION_RANGE     { "textDocument/selectionRange", void },
+	SELECTION_RANGE     { "textDocument/selectionRange", SelectionRangeParams },
 	TYPE_DEFINITION     { "textDocument/typeDefinition", GoToDefinitionParams },
 	IMPLEMENTATION      { "textDocument/implementation", GoToDefinitionParams },
 	INLAY_HINT          { "textDocument/inlayHint", InlayHintParams },
@@ -232,6 +232,12 @@ struct ReferenceParams
 	ReferenceContext context;
 }
 
+struct SelectionRangeParams
+{
+	TextDocumentIdentifier text_document @Json("textDocument");
+	LspPosition[] positions;
+}
+
 struct DocumentHighlightParams
 {
 	TextDocumentIdentifier text_document @Json("textDocument");
@@ -350,6 +356,7 @@ union MessageParams
 	SignatureHelpParams signature_help;
 	ReferenceParams references;
 	DocumentHighlightParams document_highlight;
+	SelectionRangeParams selection_range;
 	CallHierarchyPrepareParams prepare_call_hierarchy;
 	CallHierarchyCallsParams call_hierarchy_calls;
 	PrepareRenameParams prepare_rename;

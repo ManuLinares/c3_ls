@@ -62,6 +62,7 @@ struct LspServerCapabilities
 	bool workspaceSymbolProvider;
 	bool inlayHintProvider;
 	bool foldingRangeProvider;
+	bool selectionRangeProvider;
 	bool documentFormattingProvider;
 	bool documentRangeFormattingProvider;
 	bool codeActionProvider;

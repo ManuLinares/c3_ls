@@ -447,6 +447,7 @@ fn void? route(LspMessage* message) @local
 		case RANGE_FORMATTING: on_range_formatting(message, &message.params.range_formatting)!;
 		case CODE_ACTION: on_code_action(message, &message.params.code_action)!;
 		case FOLDING_RANGE: on_folding_range(message, &message.params.folding_range)!;
+		case SELECTION_RANGE: on_selection_range(message, &message.params.selection_range)!;
 		case INLAY_HINT: on_inlay_hint(message, &message.params.inlay_hint)!;
 		case WS_CHANGE_WATCHED: on_did_change_watched(message, &message.params.did_change_watched)!;
 		case WS_SYMBOL: on_workspace_symbol(message, &message.params.workspace_symbol)!;
@@ -465,7 +466,6 @@ fn void? route(LspMessage* message) @local
 		case ON_TYPE_FORMAT:
 		case CODE_LENS:
 		case CODE_LENS_RESOLVE:
-		case SELECTION_RANGE:
 		case INLAY_HINT_RESOLVE:
 		case DIAGNOSTIC:
 		case SEM_TOKENS_RANGE:
@@ -534,6 +534,7 @@ fn void? on_initialize(LspMessage* message, InitializeParams* params)
 			.workspaceSymbolProvider = true,
 			.inlayHintProvider = true,
 			.foldingRangeProvider = true,
+			.selectionRangeProvider = true,
 			.documentFormattingProvider = true,
 			.documentRangeFormattingProvider = true,
 			.codeActionProvider = true,
@@ -707,6 +708,13 @@ fn void? on_implementation(LspMessage* message, GoToDefinitionParams* params)
 	Document doc = open_document(params.document.uri)!;
 	LspLocation[]? found = implementation::find_implementations(doc.project, doc.uri, params.position);
 	respond{LspLocation[]}(message, found ?? {});
+}
+
+fn void? on_selection_range(LspMessage* message, SelectionRangeParams* params)
+{
+	Document doc = open_document(params.text_document.uri)!;
+	SelectionRange[]? ranges = selection_ranges::get_selection_ranges(doc.project, doc.uri, params.positions);
+	respond{SelectionRange[]}(message, ranges ?? {});
 }
 
 fn void? on_references(LspMessage* message, ReferenceParams* params)
