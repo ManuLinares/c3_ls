@@ -64,10 +64,10 @@ macro void JsonOutput.ser_entry(&self, String key, item, int indent, int depth)
 macro void serialize(JsonOutput* output, item, int indent, int depth) @local
 {
 	$switch :
-		$case $defined(Nullable{Node} x = item):
+		$case $defined(item.to_nonnull()):
 			if (try v = item.get())
 			{
-				node_serialize(v, output, indent, depth);
+				serialize(output, v, indent, depth);
 			}
 			else
 			{
@@ -122,6 +122,17 @@ macro void serialize(JsonOutput* output, item, int indent, int depth) @local
 			}
 			output.end_obj(indent, depth);
 
+		$case $Typeof(item) == DesignatorExpr* ||| $Typeof(item) == DesignatorExpr:
+			output.start_obj(indent);
+			output.ser_entry("designator_kind", item.designator_kind, indent, depth + 1);
+			output.ser_entry("path", item.path, indent, depth + 1);
+			switch (item.designator_kind)
+			{
+				case PERIOD: output.ser_entry("field", item.data.field, indent, depth + 1);
+				default:     output.ser_entry("range", item.data.range, indent, depth + 1);
+			}
+			output.end_obj(indent, depth);
+
 		$case $Typeof(item) == TypeExpr* ||| $Typeof(item) == TypeExpr:
 			output.start_obj(indent);
 			output.ser_entry("type_kind", item.type_kind, indent, depth + 1);
@@ -155,7 +166,9 @@ macro void serialize(JsonOutput* output, item, int indent, int depth) @local
 			{
 				output.start_obj(indent);
 				$foreach $m : $Typeof(*item)::members:
-					output.ser_entry($m.name, item.$m, indent, depth + 1);
+					$if $Typeof(item.$m) != Node:
+						output.ser_entry($m.name, item.$m, indent, depth + 1);
+					$endif
 				$endforeach
 				output.end_obj(indent, depth);
 			}
@@ -163,7 +176,9 @@ macro void serialize(JsonOutput* output, item, int indent, int depth) @local
 		$case $Typeof(item)::kind == STRUCT:
 			output.start_obj(indent);
 			$foreach $m : $Typeof(item)::members:
-				output.ser_entry($m.name, item.$m, indent, depth + 1);
+				$if $Typeof(item.$m) != Node:
+					output.ser_entry($m.name, item.$m, indent, depth + 1);
+				$endif
 			$endforeach
 			output.end_obj(indent, depth);
 
@@ -192,6 +207,12 @@ macro void serialize(JsonOutput* output, item, int indent, int depth) @local
 			ser_indent(output, indent, depth);
 			output.append_char(']');
 
+		$case types::is_underlying_int($Typeof(item)) ||| types::is_bool($Typeof(item)) ||| types::is_float($Typeof(item)):
+			output.appendf("%s", item);
+
+		$case $Typeof(item)::kind == UNION:
+			$error "A union does not say which member is live: serialize its owner by its tag, as for DesignatorExpr";
+
 		$default:
 			output.appendf(`"%s"`, item);
 	$endswitch
@@ -213,6 +234,7 @@ fn void node_serialize(Node* self, JsonOutput* output, int indent, int depth) @n
 	output.ser_entry("flags", self.flags, indent, depth + 1);
 	output.ser_entry("range.start", self.range.start, indent, depth + 1);
 	output.ser_entry("range.end", self.range.end, indent, depth + 1);
+	output.ser_entry("resolved_type", self.resolved_type, indent, depth + 1);
 
 	var $sw = "switch (self.kind) {";
 	$foreach $m : NodeKind::values:

@@ -315,32 +315,43 @@ import analyzer, std;
 
 fn int run_analyzer_cli(String path)
 {
-	String? content = (String)file::load(tmem, path);
-	if (catch err = content)
-	{
-		io::eprintfn("Error reading '%s': %s", path, err);
-		return 1;
-	}
+	bool is_dir = file::is_dir(path);
+	String[] paths = { path };
+	if (is_dir) paths = utils::find_source_files(tmem, path::tnew(path)!!);
 
 	AnalyzerContext* ctx = context::create(mem);
 	defer context::free(ctx);
-	(void)context::process(ctx, content, path);
-
-	SourceFile*? sf = ctx.files.get(path);
-	if (catch sf)
+	foreach (p : paths)
 	{
-		io::eprintfn("Error: File not found in context: '%s'", path);
-		return 1;
+		String? content = (String)file::load(tmem, p);
+		if (catch err = content)
+		{
+			io::eprintfn("Error reading '%s': %s", p, err);
+			return 1;
+		}
+		(void)context::parse_and_register(ctx, content, p);
 	}
+	foreach (p : paths) (void)context::analyze_file(ctx, p);
 
-	io::print("[\n");
-	for (sz i = 0; i < sf.ast.statements.len(); i++)
+	if (is_dir) io::print("{\n");
+	foreach (f, p : paths)
 	{
-		Node* stmt = sf.ast.statements.get(i);
-		if (!stmt) continue;
-		if (i > 0) io::print(",\n");
-		io::print(stmt.serialize(tmem, 2));
+		SourceFile* sf = ctx.files.get(p)!!;
+		if (is_dir)
+		{
+			if (f > 0) io::print(",\n");
+			DString key = dstring::temp();
+			serialize::ser_str(&key, p);
+			io::printf("%s: ", key);
+		}
+		io::print("[\n");
+		for (sz i = 0; i < sf.ast.statements.len(); i++)
+		{
+			if (i > 0) io::print(",\n");
+			io::print(sf.ast.statements.get(i).serialize(tmem, 2));
+		}
+		io::print("\n]");
 	}
-	io::print("\n]\n");
+	io::print(is_dir ? "\n}\n" : "\n");
 	return 0;
 }
