@@ -38,3 +38,85 @@ fn void outside_a_type_nothing_is_offered() @test
 	CodeAction[] actions = @actions_at(&proj, "/virtual/cube.c3", SHAPES, 15, 3);
 	test::eq(actions.len, 0);
 }
+
+const String TWO_MODULES = "module a;\nimport std::math;\nfn void f()\n{\n\tio::printn(\"x\");\n}\nmodule b;\nfn void g()\n{\n\tList{int} l;\n}\n";
+
+fn void a_missing_import_is_added_to_the_module_needing_it() @test
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+	proj.workspace.process_file("/virtual/imports.c3", TWO_MODULES);
+	LspDiagnostic[] diags = {
+		{ .range = { { 4, 1 }, { 4, 11 } }, .severity = 1, .source = "c3c", .message = "Did you mean the macro 'std::io::printn' in module std::io? If so please add 'import std::io'." },
+		{ .range = { { 9, 1 }, { 9, 5 } }, .severity = 1, .source = "c3c", .message = "Did you mean the struct 'List' in module std::collections::list? If so please add 'import std::collections::list'." },
+	};
+	CodeAction[] actions = code_actions::get_code_actions(&proj, uri::from_file_path(tmem, "/virtual/imports.c3"), { .range = { { 4, 1 }, { 4, 1 } }, .context = { .diagnostics = diags } })!!;
+	test::eq(actions.len, 2);
+	test::eq(actions[0].title, "Add 'import std::io;'");
+	TextEdit edit = actions[0].edit.documentChanges[0].edits[0];
+	assert(edit.range.start.line == 0 && edit.range.start.character == 9);
+	test::eq(edit.newText, "\nimport std::io;");
+	test::eq(actions[1].title, "Add 'import std::collections::list;'");
+	edit = actions[1].edit.documentChanges[0].edits[0];
+	assert(edit.range.start.line == 6 && edit.range.start.character == 9);
+	test::eq(edit.newText, "\nimport std::collections::list;");
+}
+
+fn void one_import_is_offered_once() @test
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+	proj.workspace.process_file("/virtual/imports.c3", TWO_MODULES);
+	LspDiagnostic diag = { .range = { { 4, 1 }, { 4, 11 } }, .severity = 1, .source = "c3c", .message = "Did you mean the macro 'std::io::printn' in module std::io? If so please add 'import std::io'." };
+	CodeAction[] actions = code_actions::get_code_actions(&proj, uri::from_file_path(tmem, "/virtual/imports.c3"), { .range = { { 4, 1 }, { 4, 1 } }, .context = { .diagnostics = { diag, diag } } })!!;
+	test::eq(actions.len, 1);
+}
+
+fn void an_import_leaves_the_comment_trailing_an_import() @test
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+	proj.workspace.process_file("/virtual/commented.c3", "module a;\nimport std::math; // for sqrt\nfn void f()\n{\n\tio::printn(\"x\");\n}\n");
+	LspDiagnostic diag = { .range = { { 4, 1 }, { 4, 11 } }, .severity = 1, .source = "c3c", .message = "Did you mean the macro 'std::io::printn' in module std::io? If so please add 'import std::io'." };
+	CodeAction[] actions = code_actions::get_code_actions(&proj, uri::from_file_path(tmem, "/virtual/commented.c3"), { .range = { { 4, 1 }, { 4, 1 } }, .context = { .diagnostics = { diag } } })!!;
+	test::eq(actions.len, 1);
+	TextEdit edit = actions[0].edit.documentChanges[0].edits[0];
+	assert(edit.range.start.line == 0 && edit.range.start.character == 9);
+	test::eq(edit.newText, "\nimport std::io;");
+}
+
+macro TextEdit @import_edit(String source, uint line, uint character)
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+	proj.workspace.process_file("/virtual/comments.c3", source);
+	LspDiagnostic diag = { .range = { { line, character }, { line, character + 9 } }, .severity = 1, .source = "c3c", .message = "Did you mean the macro 'std::io::print' in module std::io? If so please add 'import std::io'." };
+	CodeAction[] actions = code_actions::get_code_actions(&proj, uri::from_file_path(tmem, "/virtual/comments.c3"), { .range = { { line, character }, { line, character } }, .context = { .diagnostics = { diag } } })!!;
+	assert(actions.len == 1);
+	return actions[0].edit.documentChanges[0].edits[0];
+}
+
+fn void an_import_stays_out_of_a_comment_running_past_an_import() @test
+{
+	TextEdit edit = @import_edit("module demo;\nimport something; /* aasd\nimport std::io;\n\nasd\nasd\nas\nd */\n\nfn void main()\n{\n    io::print(\"x\");\n}\n\nmodule something;\n", 11, 4);
+	assert(edit.range.start.line == 0 && edit.range.start.character == 12);
+	test::eq(edit.newText, "\nimport std::io;");
+}
+
+fn void an_import_leaves_comments_ending_on_an_import_line() @test
+{
+	TextEdit edit = @import_edit("module demo;\nimport something; /* c */ // trailing\nfn void main()\n{\n    io::print(\"x\");\n}\n\nmodule something;\n", 4, 4);
+	assert(edit.range.start.line == 0 && edit.range.start.character == 12);
+	test::eq(edit.newText, "\nimport std::io;");
+}
+
+fn void an_import_stays_out_of_a_doc_block_trailing_an_import() @test
+{
+	TextEdit edit = @import_edit("module demo;\n<* asdasd *>\nimport something; <* asd asd*> /* aasd\nimport std::io;\n\nasd\nasd\nas\nd */\n\nfn void main()\n{\n    io::print(\"x\");\n}\n\nmodule something;\n", 12, 4);
+	assert(edit.range.start.line == 0 && edit.range.start.character == 12);
+	test::eq(edit.newText, "\nimport std::io;");
+}

@@ -243,6 +243,42 @@ fn List{CandidateHeader} find_candidate_c_headers(LspProject* project, String mo
 }
 
 <*
+ Inserts `import module_path;` right after the `module` declaration of the section holding
+ `diag`: after its `;`, where no comment can be open.
+*>
+fn CodeAction? add_import(LspProject* project, Uri uri, LspDiagnostic diag, String module_path) @local
+{
+	SourceFile* sf = project.workspace.get_source_file_by_path(uri.path)!;
+	Location at = { (int)diag.range.start.line, (int)diag.range.start.character };
+	Node* section;
+	foreach (stmt : sf.ast.statements)
+	{
+		if (!stmt.range.start.before(at)) break;
+		if (stmt.kind == MODULE_DECL) section = stmt;
+	}
+	LspPosition insert_at;
+	String text = string::tformat("import %s;\n", module_path);
+	if (section)
+	{
+		insert_at = analysis::to_lsp_range(section.range).end;
+		text = string::tformat("\nimport %s;", module_path);
+	}
+	TextEdit[] edits = alloc::new_array(tmem, TextEdit, 1);
+	edits[0] = { { insert_at, insert_at }, text };
+	TextDocumentEdit[] changes = alloc::new_array(tmem, TextDocumentEdit, 1);
+	changes[0] = { .textDocument = { .uri = uri.to_raw_string(tmem) }, .edits = edits };
+	LspDiagnostic[] related = alloc::new_array(tmem, LspDiagnostic, 1);
+	related[0] = diag;
+	return {
+		.title = string::tformat("Add 'import %s;'", module_path),
+		.kind = "quickfix",
+		.diagnostics = related,
+		.isPreferred = true,
+		.edit = alloc::new(tmem, WorkspaceEdit, { .documentChanges = changes }),
+	};
+}
+
+<*
  Inserts, after the type declared at `pos`, stubs for the interface methods it lacks.
 *>
 fn CodeAction? implement_interface_methods(LspProject* project, Uri uri, LspPosition pos) @local
@@ -296,6 +332,24 @@ fn CodeAction[]? get_code_actions(LspProject* project, Uri uri, CodeActionParams
 
 	foreach (diag : params.context.diagnostics)
 	{
+		// c3c names the import an unknown name needs: "If so please add 'import std::io'".
+		if (diag.source == "c3c")
+		{
+			if (try at = diag.message.index_of("please add 'import "))
+			{
+				String module_path = diag.message[at + "please add 'import ".len..];
+				if (try end = module_path.index_of_char('\''))
+				{
+					if (try action = add_import(project, uri, diag, module_path[:end]))
+					{
+						bool offered;
+						foreach (offer : actions) offered = offered || offer.title == action.title;
+						if (!offered) actions.push(action);
+					}
+					continue;
+				}
+			}
+		}
 		// c3c names the trust level its error needs, as in "trust level must be set to '--trust=include'".
 		if (diag.source == "c3c" && project.config.root_path.len)
 		{
