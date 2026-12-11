@@ -1692,8 +1692,9 @@ fn CallTarget target_of(AnalyzerContext* context, SourceFile* sf, Node* name, Ac
 {
 	// At the identifier: in `mod::name` the start is on `mod::`, naming the module.
 	Ident* ident = name.kind == IDENT_EXPR ? name.as(IdentExpr).ident : null;
-	Node*? decl = resolve_name(context, sf, name, access, ident ? ident.range.start : name.range.start);
-	if (catch decl) return {};
+	Node*? named = resolve_name(context, sf, name, access, ident ? ident.range.start : name.range.start);
+	if (catch named) return {};
+	Node* decl = aliased_declaration(context, named);
 	bool callable = decl.kind == FN_DECL || decl.kind == MACRO_DECL || (decl.kind == VAR_DECL && @ok(function_type(context, sf, decl.as(VarDecl).type.get())));
 	if (!callable) return {};
 	CallTarget target = { .decl = decl, .params = callable_params(context, sf, decl), .binding = call_binding(context, sf, decl, access, generic) };

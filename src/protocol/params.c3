@@ -41,7 +41,7 @@ enum MessageKind : char (String name, typeid params)
 	DIAGNOSTIC          { "textDocument/diagnostic", void },
 	SEM_TOKENS_RANGE    { "textDocument/semanticTokens/range", void },
 	SEM_TOKENS_DELTA    { "textDocument/semanticTokens/full/delta", void },
-	PREPARE_CALL_HIER   { "textDocument/prepareCallHierarchy", void },
+	PREPARE_CALL_HIER   { "textDocument/prepareCallHierarchy", CallHierarchyPrepareParams },
 	LINKED_EDITING      { "textDocument/linkedEditingRange", void },
 	MONIKER             { "textDocument/moniker", void },
 
@@ -67,8 +67,8 @@ enum MessageKind : char (String name, typeid params)
 	WS_CODELENS_REFRESH { "workspace/codeLens/refresh", void },
 	WS_INLAY_REFRESH    { "workspace/inlayHint/refresh", void },
 
-	CALL_INCOMING    { "callHierarchy/incomingCalls", void },
-	CALL_OUTGOING    { "callHierarchy/outgoingCalls", void },
+	CALL_INCOMING    { "callHierarchy/incomingCalls", CallHierarchyCallsParams },
+	CALL_OUTGOING    { "callHierarchy/outgoingCalls", CallHierarchyCallsParams },
 	TYPE_SUPERTYPES  { "typeHierarchy/supertypes", void },
 	TYPE_SUBTYPES    { "typeHierarchy/subtypes", void },
 
@@ -231,6 +231,17 @@ struct ReferenceParams
 	ReferenceContext context;
 }
 
+struct CallHierarchyPrepareParams
+{
+	TextDocumentIdentifier text_document @Json("textDocument");
+	LspPosition position;
+}
+
+struct CallHierarchyCallsParams
+{
+	CallHierarchyItem item;
+}
+
 struct PrepareRenameParams
 {
 	TextDocumentIdentifier text_document @Json("textDocument");
@@ -331,6 +342,8 @@ union MessageParams
 	GoToDefinitionParams definition;
 	SignatureHelpParams signature_help;
 	ReferenceParams references;
+	CallHierarchyPrepareParams prepare_call_hierarchy;
+	CallHierarchyCallsParams call_hierarchy_calls;
 	PrepareRenameParams prepare_rename;
 	RenameParams rename;
 	SemanticTokensParams semantic_tokens;

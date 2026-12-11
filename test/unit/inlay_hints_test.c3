@@ -238,3 +238,16 @@ fn void main()
 	assert(hints[0].label == "count:");
 	assert(hints[0].position.line == 6 && hints[0].position.character == 4);
 }
+
+fn void test_inlay_hints_through_alias()
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+
+	proj.workspace.process_file("/virtual/hint_lib.c3", "module lib;\nfn int leaf(int x) => x + 1;\n");
+	proj.workspace.process_file("/virtual/hint_app.c3", "module app;\nimport lib;\nalias inc = lib::leaf;\nfn int run() => inc(1);\n");
+	InlayHint[] hints = inlay_hints::get_inlay_hints(&proj, uri::from_file_path(tmem, "/virtual/hint_app.c3"), { { 0, 0 }, { 10, 0 } })!!;
+	assert(hints.len == 1);
+	assert(hints[0].label == "x:");
+}

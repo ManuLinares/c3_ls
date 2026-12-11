@@ -216,3 +216,16 @@ fn void signature_of_fn_pointer_field_shows_its_aliased_type()
 	sig = @fn_pointer_signature("module app;\nalias MyFn = fn void(int a);\nstruct VTable\n{\n    MyFn func;\n}\nfn void test()\n{\n    VTable vtable;\n    vtable.func(\n}\n", 9, 16);
 	test::eq(sig.label, "MyFn func: fn void(int a)");
 }
+
+fn void test_signature_help_through_alias()
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+
+	proj.workspace.process_file("/virtual/sig_lib.c3", "module lib;\nfn int leaf(int x) => x + 1;\n");
+	proj.workspace.process_file("/virtual/sig_app.c3", "module app;\nimport lib;\nalias inc = lib::leaf;\nfn int run() => inc(1);\n");
+	SignatureHelpResult res = signature_help::signature_help(&proj, uri::from_file_path(tmem, "/virtual/sig_app.c3"), { 3, 20 })!!;
+	assert(res.signatures.len == 1);
+	assert(res.signatures[0].label.contains("leaf"));
+}

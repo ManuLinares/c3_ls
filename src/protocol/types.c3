@@ -212,6 +212,31 @@ struct SymbolInformation
 	String containerName;
 }
 
+<*
+ A function or macro in a call hierarchy, identified by `uri` and the start of `selection_range`.
+*>
+struct CallHierarchyItem
+{
+	String name;
+	SymbolKind kind;
+	String detail @JsonOmitEmpty;
+	DocumentUri uri;
+	LspRange range;
+	LspRange selection_range @Json("selectionRange");
+}
+
+struct CallHierarchyIncomingCall
+{
+	CallHierarchyItem from;
+	LspRange[] from_ranges @Json("fromRanges");
+}
+
+struct CallHierarchyOutgoingCall
+{
+	CallHierarchyItem to;
+	LspRange[] from_ranges @Json("fromRanges");
+}
+
 struct DocumentSymbolParams
 {
 	TextDocumentIdentifier text_document @Json("textDocument");

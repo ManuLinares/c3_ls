@@ -434,6 +434,9 @@ fn void? route(LspMessage* message) @local
 		case COMPLETION: on_completion(message, &message.params.completion)!;
 		case DEFINITION: on_definition(message, &message.params.definition)!;
 		case REFERENCES: on_references(message, &message.params.references)!;
+		case PREPARE_CALL_HIER: on_prepare_call_hierarchy(message, &message.params.prepare_call_hierarchy)!;
+		case CALL_INCOMING: on_incoming_calls(message, &message.params.call_hierarchy_calls)!;
+		case CALL_OUTGOING: on_outgoing_calls(message, &message.params.call_hierarchy_calls)!;
 		case HELP: on_signature_help(message, &message.params.signature_help)!;
 		case RENAME: on_rename(message, &message.params.rename)!;
 		case PREPARE_RENAME: on_prepare_rename(message, &message.params.prepare_rename)!;
@@ -466,7 +469,6 @@ fn void? route(LspMessage* message) @local
 		case DIAGNOSTIC:
 		case SEM_TOKENS_RANGE:
 		case SEM_TOKENS_DELTA:
-		case PREPARE_CALL_HIER:
 		case LINKED_EDITING:
 		case MONIKER:
 		case PUB_DIAG:
@@ -485,8 +487,6 @@ fn void? route(LspMessage* message) @local
 		case WS_SEM_REFRESH:
 		case WS_CODELENS_REFRESH:
 		case WS_INLAY_REFRESH:
-		case CALL_INCOMING:
-		case CALL_OUTGOING:
 		case TYPE_SUPERTYPES:
 		case TYPE_SUBTYPES:
 		case CANCEL:
@@ -517,6 +517,7 @@ fn void? on_initialize(LspMessage* message, InitializeParams* params)
 				.retriggerCharacters = { "," }
 			},
 			.referencesProvider = true,
+			.callHierarchyProvider = true,
 			.renameProvider = {.prepareProvider = true },
 			.semanticTokensProvider = {
 				.legend = {
@@ -695,6 +696,27 @@ fn void? on_references(LspMessage* message, ReferenceParams* params)
 	Document doc = open_document(params.text_document.uri)!;
 	LspLocation[]? refs = references::find_references(doc.project, doc.uri, params.position, params.context);
 	respond{LspLocation[]}(message, refs ?? {});
+}
+
+fn void? on_prepare_call_hierarchy(LspMessage* message, CallHierarchyPrepareParams* params)
+{
+	Document doc = open_document(params.text_document.uri)!;
+	CallHierarchyItem[]? items = call_hierarchy::prepare(doc.project, doc.uri, params.position);
+	respond{CallHierarchyItem[]}(message, items ?? {});
+}
+
+fn void? on_incoming_calls(LspMessage* message, CallHierarchyCallsParams* params)
+{
+	Document doc = open_document(params.item.uri)!;
+	CallHierarchyIncomingCall[]? calls = call_hierarchy::incoming(doc.project, params.item);
+	respond{CallHierarchyIncomingCall[]}(message, calls ?? {});
+}
+
+fn void? on_outgoing_calls(LspMessage* message, CallHierarchyCallsParams* params)
+{
+	Document doc = open_document(params.item.uri)!;
+	CallHierarchyOutgoingCall[]? calls = call_hierarchy::outgoing(doc.project, params.item);
+	respond{CallHierarchyOutgoingCall[]}(message, calls ?? {});
 }
 
 fn void? on_prepare_rename(LspMessage* message, PrepareRenameParams* params)
