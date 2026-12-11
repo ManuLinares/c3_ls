@@ -212,6 +212,11 @@ struct SymbolInformation
 	String containerName;
 }
 
+struct DocumentHighlight
+{
+	LspRange range;
+}
+
 <*
  A function or macro in a call hierarchy, identified by `uri` and the start of `selection_range`.
 *>

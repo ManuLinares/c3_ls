@@ -21,6 +21,7 @@ enum MessageKind : char (String name, typeid params)
 	DEFINITION          { "textDocument/definition", GoToDefinitionParams },
 	DECLERATION         { "textDocument/declaration", void },
 	REFERENCES          { "textDocument/references", ReferenceParams },
+	DOCUMENT_HIGHLIGHT  { "textDocument/documentHighlight", DocumentHighlightParams },
 	HELP                { "textDocument/signatureHelp", SignatureHelpParams },
 	RENAME              { "textDocument/rename", RenameParams },
 	PREPARE_RENAME      { "textDocument/prepareRename", PrepareRenameParams },
@@ -231,6 +232,12 @@ struct ReferenceParams
 	ReferenceContext context;
 }
 
+struct DocumentHighlightParams
+{
+	TextDocumentIdentifier text_document @Json("textDocument");
+	LspPosition position;
+}
+
 struct CallHierarchyPrepareParams
 {
 	TextDocumentIdentifier text_document @Json("textDocument");
@@ -342,6 +349,7 @@ union MessageParams
 	GoToDefinitionParams definition;
 	SignatureHelpParams signature_help;
 	ReferenceParams references;
+	DocumentHighlightParams document_highlight;
 	CallHierarchyPrepareParams prepare_call_hierarchy;
 	CallHierarchyCallsParams call_hierarchy_calls;
 	PrepareRenameParams prepare_rename;

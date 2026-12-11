@@ -52,6 +52,7 @@ struct LspServerCapabilities
 	bool definitionProvider;
 	SignatureHelpOptions signatureHelpProvider;
 	bool referencesProvider;
+	bool documentHighlightProvider;
 	bool callHierarchyProvider;
 	RenameOptions renameProvider;
 	SemanticTokensOptions semanticTokensProvider;

@@ -434,6 +434,7 @@ fn void? route(LspMessage* message) @local
 		case COMPLETION: on_completion(message, &message.params.completion)!;
 		case DEFINITION: on_definition(message, &message.params.definition)!;
 		case REFERENCES: on_references(message, &message.params.references)!;
+		case DOCUMENT_HIGHLIGHT: on_document_highlight(message, &message.params.document_highlight)!;
 		case PREPARE_CALL_HIER: on_prepare_call_hierarchy(message, &message.params.prepare_call_hierarchy)!;
 		case CALL_INCOMING: on_incoming_calls(message, &message.params.call_hierarchy_calls)!;
 		case CALL_OUTGOING: on_outgoing_calls(message, &message.params.call_hierarchy_calls)!;
@@ -517,6 +518,7 @@ fn void? on_initialize(LspMessage* message, InitializeParams* params)
 				.retriggerCharacters = { "," }
 			},
 			.referencesProvider = true,
+			.documentHighlightProvider = true,
 			.callHierarchyProvider = true,
 			.renameProvider = {.prepareProvider = true },
 			.semanticTokensProvider = {
@@ -696,6 +698,13 @@ fn void? on_references(LspMessage* message, ReferenceParams* params)
 	Document doc = open_document(params.text_document.uri)!;
 	LspLocation[]? refs = references::find_references(doc.project, doc.uri, params.position, params.context);
 	respond{LspLocation[]}(message, refs ?? {});
+}
+
+fn void? on_document_highlight(LspMessage* message, DocumentHighlightParams* params)
+{
+	Document doc = open_document(params.text_document.uri)!;
+	DocumentHighlight[]? highlights = references::highlights(doc.project, doc.uri, params.position);
+	respond{DocumentHighlight[]}(message, highlights ?? {});
 }
 
 fn void? on_prepare_call_hierarchy(LspMessage* message, CallHierarchyPrepareParams* params)

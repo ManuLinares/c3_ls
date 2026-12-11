@@ -150,6 +150,24 @@ fn String decl_symbol_name(Node* decl_node)
 	return analysis::get_node_symbol_name(decl_node);
 }
 
+<*
+ Uses of the symbol at `pos` in its own file, its declaration included.
+*>
+fn DocumentHighlight[]? highlights(LspProject* project, Uri uri, LspPosition pos)
+{
+	SourceFile* sf = project.workspace.get_source_file_by_path(uri.path)!;
+	Node* decl_node = query::resolve_symbol_at(project.workspace.ctx, sf, { (int)pos.line, (int)pos.character })!;
+	String symbol_name = decl_symbol_name(decl_node);
+	if (symbol_name.len == 0) return {};
+
+	List{LspLocation} locations;
+	locations.tinit();
+	collect_in_file(project, sf, uri.to_raw_string(tmem), decl_node, symbol_name, true, &locations);
+	DocumentHighlight[] found = alloc::new_array(tmem, DocumentHighlight, locations.len());
+	foreach (i, location : locations) found[i].range = location.range;
+	return found;
+}
+
 fn LspLocation[]? find_references(LspProject* project, Uri uri, LspPosition pos, ReferenceContext context)
 {
 	Location loc = {
