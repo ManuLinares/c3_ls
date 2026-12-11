@@ -434,6 +434,7 @@ fn void? route(LspMessage* message) @local
 		case COMPLETION: on_completion(message, &message.params.completion)!;
 		case DEFINITION: on_definition(message, &message.params.definition)!;
 		case TYPE_DEFINITION: on_type_definition(message, &message.params.definition)!;
+		case IMPLEMENTATION: on_implementation(message, &message.params.definition)!;
 		case REFERENCES: on_references(message, &message.params.references)!;
 		case DOCUMENT_HIGHLIGHT: on_document_highlight(message, &message.params.document_highlight)!;
 		case PREPARE_CALL_HIER: on_prepare_call_hierarchy(message, &message.params.prepare_call_hierarchy)!;
@@ -465,7 +466,6 @@ fn void? route(LspMessage* message) @local
 		case CODE_LENS:
 		case CODE_LENS_RESOLVE:
 		case SELECTION_RANGE:
-		case IMPLEMENTATION:
 		case INLAY_HINT_RESOLVE:
 		case DIAGNOSTIC:
 		case SEM_TOKENS_RANGE:
@@ -514,6 +514,7 @@ fn void? on_initialize(LspMessage* message, InitializeParams* params)
 			.hoverProvider = true,
 			.definitionProvider = true,
 			.typeDefinitionProvider = true,
+			.implementationProvider = true,
 			.signatureHelpProvider = {
 				.triggerCharacters = { "(", "," },
 				.retriggerCharacters = { "," }
@@ -699,6 +700,13 @@ fn void? on_type_definition(LspMessage* message, GoToDefinitionParams* params)
 	Document doc = open_document(params.document.uri)!;
 	LspLocation[]? defs = definition::goto_type_definition(doc.project, doc.uri, params.position);
 	respond{LspLocation[]}(message, defs ?? {});
+}
+
+fn void? on_implementation(LspMessage* message, GoToDefinitionParams* params)
+{
+	Document doc = open_document(params.document.uri)!;
+	LspLocation[]? found = implementation::find_implementations(doc.project, doc.uri, params.position);
+	respond{LspLocation[]}(message, found ?? {});
 }
 
 fn void? on_references(LspMessage* message, ReferenceParams* params)

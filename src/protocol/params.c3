@@ -36,7 +36,7 @@ enum MessageKind : char (String name, typeid params)
 	FOLDING_RANGE       { "textDocument/foldingRange", FoldingRangeParams },
 	SELECTION_RANGE     { "textDocument/selectionRange", void },
 	TYPE_DEFINITION     { "textDocument/typeDefinition", GoToDefinitionParams },
-	IMPLEMENTATION      { "textDocument/implementation", void },
+	IMPLEMENTATION      { "textDocument/implementation", GoToDefinitionParams },
 	INLAY_HINT          { "textDocument/inlayHint", InlayHintParams },
 	INLAY_HINT_RESOLVE  { "textDocument/inlayHint/resolve", void },
 	DIAGNOSTIC          { "textDocument/diagnostic", void },

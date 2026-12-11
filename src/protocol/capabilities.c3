@@ -51,6 +51,7 @@ struct LspServerCapabilities
 	bool hoverProvider;
 	bool definitionProvider;
 	bool typeDefinitionProvider;
+	bool implementationProvider;
 	SignatureHelpOptions signatureHelpProvider;
 	bool referencesProvider;
 	bool documentHighlightProvider;
