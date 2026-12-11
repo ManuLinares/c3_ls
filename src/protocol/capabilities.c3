@@ -49,6 +49,7 @@ struct LspServerCapabilities
 	TextDocumentSyncOptions textDocumentSync;
 	CompletionOptions completionProvider;
 	bool hoverProvider;
+	bool declarationProvider;
 	bool definitionProvider;
 	bool typeDefinitionProvider;
 	bool implementationProvider;

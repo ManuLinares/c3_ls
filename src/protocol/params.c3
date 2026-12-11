@@ -19,7 +19,7 @@ enum MessageKind : char (String name, typeid params)
 	HOVER               { "textDocument/hover", HoverParams },
 	COMPLETION          { "textDocument/completion", CompletionParams },
 	DEFINITION          { "textDocument/definition", GoToDefinitionParams },
-	DECLERATION         { "textDocument/declaration", void },
+	DECLARATION         { "textDocument/declaration", GoToDefinitionParams },
 	REFERENCES          { "textDocument/references", ReferenceParams },
 	DOCUMENT_HIGHLIGHT  { "textDocument/documentHighlight", DocumentHighlightParams },
 	HELP                { "textDocument/signatureHelp", SignatureHelpParams },

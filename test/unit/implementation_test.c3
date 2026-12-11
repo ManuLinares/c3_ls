@@ -77,3 +77,39 @@ fn void a_type_lacking_the_method_is_not_an_implementation() @test
 	test::eq(found.len, 1);
 	assert(found[0].range.start.line == 6);
 }
+
+<*
+ Sorted lines of the declarations found at `line`:`character`.
+*>
+macro String @declaration_lines(uint line, uint character)
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+	proj.workspace.process_file("/virtual/shapes.c3", SOURCE);
+	LspLocation[] found = implementation::find_declarations(&proj, uri::from_file_path(tmem, "/virtual/shapes.c3"), { line, character }) ?? {};
+	uint[] lines = alloc::new_array(tmem, uint, found.len);
+	foreach (i, location : found) lines[i] = location.range.start.line;
+	sort::quicksort(lines);
+	DString out = dstring::temp();
+	foreach (l : lines) out.appendf("%d ", l);
+	return out.str_view();
+}
+
+fn void an_implementing_method_declares_through_its_interface() @test
+{
+	test::eq(@declaration_lines(10, 16), "3 ");
+	test::eq(@declaration_lines(15, 16), "3 ");
+}
+
+fn void an_implementing_method_declares_through_parent_interfaces() @test
+{
+	test::eq(@declaration_lines(12, 14), "3 ");
+	test::eq(@declaration_lines(13, 14), "7 ");
+}
+
+fn void anything_else_declares_where_it_is_defined() @test
+{
+	test::eq(@declaration_lines(16, 9), "16 ");
+	test::eq(@declaration_lines(16, 29), "3 ");
+}

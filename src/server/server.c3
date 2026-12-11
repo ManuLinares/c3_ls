@@ -435,6 +435,7 @@ fn void? route(LspMessage* message) @local
 		case DEFINITION: on_definition(message, &message.params.definition)!;
 		case TYPE_DEFINITION: on_type_definition(message, &message.params.definition)!;
 		case IMPLEMENTATION: on_implementation(message, &message.params.definition)!;
+		case DECLARATION: on_declaration(message, &message.params.definition)!;
 		case REFERENCES: on_references(message, &message.params.references)!;
 		case DOCUMENT_HIGHLIGHT: on_document_highlight(message, &message.params.document_highlight)!;
 		case PREPARE_CALL_HIER: on_prepare_call_hierarchy(message, &message.params.prepare_call_hierarchy)!;
@@ -460,7 +461,6 @@ fn void? route(LspMessage* message) @local
 		case SET_TRACE:
 			break;
 		case UNKNOWN:
-		case DECLERATION:
 		case WILL_SAVE:
 		case WILL_SAVE_WAIT:
 		case ON_TYPE_FORMAT:
@@ -512,6 +512,7 @@ fn void? on_initialize(LspMessage* message, InitializeParams* params)
 				.completionItem = {.labelDetailSupport = true }
 			},
 			.hoverProvider = true,
+			.declarationProvider = true,
 			.definitionProvider = true,
 			.typeDefinitionProvider = true,
 			.implementationProvider = true,
@@ -701,6 +702,13 @@ fn void? on_type_definition(LspMessage* message, GoToDefinitionParams* params)
 	Document doc = open_document(params.document.uri)!;
 	LspLocation[]? defs = definition::goto_type_definition(doc.project, doc.uri, params.position);
 	respond{LspLocation[]}(message, defs ?? {});
+}
+
+fn void? on_declaration(LspMessage* message, GoToDefinitionParams* params)
+{
+	Document doc = open_document(params.document.uri)!;
+	LspLocation[]? found = implementation::find_declarations(doc.project, doc.uri, params.position);
+	respond{LspLocation[]}(message, found ?? {});
 }
 
 fn void? on_implementation(LspMessage* message, GoToDefinitionParams* params)
