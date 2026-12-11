@@ -137,9 +137,10 @@ fn LspLocation[]? goto_type_definition(LspProject* project, Uri uri, LspPosition
 	{
 		// A callee stands for its call, typed by what it returns.
 		List{Node*} stack = query::ancestors_of(sf, node);
-		sz at = stack.len() - 1;
-		if (at > 0 && stack[at - 1].kind == CALL_EXPR && stack[at - 1].as(CallExpr).callee == stack[at]) at--;
-		type = query::type_of(context, sf, stack[at], loc);
+		sz n = stack.len();
+		Node* parent = n >= 2 ? stack[n - 2] : null;
+		bool callee = parent && parent.kind == CALL_EXPR && parent.as(CallExpr).callee == node;
+		type = query::type_of(context, sf, callee ? parent : node, loc);
 	}
 	String name = query::bare_type_name(type);
 	name = query::bare_type_name(name[:name.index_of_char('[') ?? name.len]);
