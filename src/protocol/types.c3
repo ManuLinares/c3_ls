@@ -224,9 +224,9 @@ struct DocumentHighlight
 }
 
 <*
- A function or macro in a call hierarchy, identified by `uri` and the start of `selection_range`.
+ A declaration in a call or type hierarchy, identified by `uri` and the start of `selection_range`.
 *>
-struct CallHierarchyItem
+struct HierarchyItem
 {
 	String name;
 	SymbolKind kind;
@@ -238,13 +238,13 @@ struct CallHierarchyItem
 
 struct CallHierarchyIncomingCall
 {
-	CallHierarchyItem from;
+	HierarchyItem from;
 	LspRange[] from_ranges @Json("fromRanges");
 }
 
 struct CallHierarchyOutgoingCall
 {
-	CallHierarchyItem to;
+	HierarchyItem to;
 	LspRange[] from_ranges @Json("fromRanges");
 }
 

@@ -7,6 +7,7 @@ import lsp;
 
 import analyzer::sema;
 import std::collections::list;
+import uri;
 
 <*
  Retrieves the canonical identifier text for any AST node with robust fallbacks.
@@ -258,4 +259,34 @@ fn CallTarget call_target_of(AnalyzerContext* context, SourceFile* sf, CallTarge
 	if (!info.is_valid || !info.callee_name.len) return {};
 	Location end = range_of(sf.content, info.callee_name).end;
 	return query::call_target_at(context, sf, { end.line, end.column - 1 });
+}
+
+<*
+ `decl` as an item of a call or type hierarchy; a method's detail is the type it belongs to.
+*>
+fn HierarchyItem? hierarchy_item(AnalyzerContext* context, Node* decl)
+{
+	SourceFile* sf = source_file::file_of(context, decl)!;
+	Ident* name = cursor::decl_name(decl)!;
+	String detail;
+	if (try receiver = query::receiver_type_expr(decl)) detail = cursor::raw_type_identifier(receiver) ?? "";
+	return {
+		.name = name.text,
+		.kind = to_symbol_kind(context, decl),
+		.detail = detail,
+		.uri = uri::from_file_path(tmem, sf.path).to_raw_string(tmem),
+		.range = to_lsp_range(decl.range),
+		.selection_range = to_lsp_range(name.range),
+	};
+}
+
+<*
+ Declaration `item` stands for, found again from its position.
+*>
+fn Node*? hierarchy_decl(LspProject* project, HierarchyItem item)
+{
+	Uri u = uri::parse(tmem, item.uri)!;
+	SourceFile* sf = project.workspace.get_source_file_by_path(u.path)!;
+	Location at = { (int)item.selection_range.start.line, (int)item.selection_range.start.character };
+	return query::resolve_symbol_at(project.workspace.ctx, sf, at);
 }

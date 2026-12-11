@@ -22,32 +22,12 @@ struct CallWalk @local
 
 fn bool is_callable(Node* decl) @local => decl.kind == FN_DECL || decl.kind == MACRO_DECL;
 
-fn CallHierarchyItem? item_of(AnalyzerContext* context, Node* decl) @local
-{
-	SourceFile* sf = source_file::file_of(context, decl)!;
-	Ident* name = cursor::decl_name(decl)!;
-	NullableNode receiver = decl.kind == FN_DECL ? decl.as(FnDecl).associated_type : decl.as(MacroDecl).associated_type;
-	String detail;
-	if (try receiver_type = receiver.get()) detail = cursor::raw_type_identifier(receiver_type) ?? "";
-	return {
-		.name = name.text,
-		.kind = analysis::to_symbol_kind(context, decl),
-		.detail = detail,
-		.uri = uri::from_file_path(tmem, sf.path).to_raw_string(tmem),
-		.range = analysis::to_lsp_range(decl.range),
-		.selection_range = analysis::to_lsp_range(name.range),
-	};
-}
-
 <*
- The function or macro `item` names, found again from its position.
+ The function or macro `item` names.
 *>
-fn Node*? decl_of(LspProject* project, CallHierarchyItem item) @local
+fn Node*? decl_of(LspProject* project, HierarchyItem item) @local
 {
-	Uri u = uri::parse(tmem, item.uri)!;
-	SourceFile* sf = project.workspace.get_source_file_by_path(u.path)!;
-	Location at = { (int)item.selection_range.start.line, (int)item.selection_range.start.character };
-	Node* decl = query::resolve_symbol_at(project.workspace.ctx, sf, at)!;
+	Node* decl = analysis::hierarchy_decl(project, item)!;
 	return is_callable(decl) ? decl : NOT_FOUND~;
 }
 
@@ -87,17 +67,17 @@ fn ChildVisitResult exit(Node* node, Node* parent, void* data) @local
 	return CONTINUE;
 }
 
-fn CallHierarchyItem[]? prepare(LspProject* project, Uri uri, LspPosition pos)
+fn HierarchyItem[]? prepare(LspProject* project, Uri uri, LspPosition pos)
 {
 	SourceFile* sf = project.workspace.get_source_file_by_path(uri.path)!;
 	Node* decl = query::resolve_symbol_at(project.workspace.ctx, sf, { (int)pos.line, (int)pos.character })!;
 	if (!is_callable(decl)) return {};
-	CallHierarchyItem[] items = alloc::new_array(tmem, CallHierarchyItem, 1);
-	items[0] = item_of(project.workspace.ctx, decl)!;
+	HierarchyItem[] items = alloc::new_array(tmem, HierarchyItem, 1);
+	items[0] = analysis::hierarchy_item(project.workspace.ctx, decl)!;
 	return items;
 }
 
-fn CallHierarchyIncomingCall[]? incoming(LspProject* project, CallHierarchyItem item)
+fn CallHierarchyIncomingCall[]? incoming(LspProject* project, HierarchyItem item)
 {
 	Node* target = decl_of(project, item)!;
 	AnalyzerContext* context = project.workspace.ctx;
@@ -139,12 +119,12 @@ fn CallHierarchyIncomingCall[]? incoming(LspProject* project, CallHierarchyItem 
 	calls.tinit();
 	foreach (group : walk.groups)
 	{
-		if (try from = item_of(context, group.decl)) calls.push({ from, group.ranges.array_view() });
+		if (try from = analysis::hierarchy_item(context, group.decl)) calls.push({ from, group.ranges.array_view() });
 	}
 	return calls.array_view();
 }
 
-fn CallHierarchyOutgoingCall[]? outgoing(LspProject* project, CallHierarchyItem item)
+fn CallHierarchyOutgoingCall[]? outgoing(LspProject* project, HierarchyItem item)
 {
 	Node* caller = decl_of(project, item)!;
 	AnalyzerContext* context = project.workspace.ctx;
@@ -156,7 +136,7 @@ fn CallHierarchyOutgoingCall[]? outgoing(LspProject* project, CallHierarchyItem 
 	calls.tinit();
 	foreach (group : walk.groups)
 	{
-		if (try to = item_of(context, group.decl)) calls.push({ to, group.ranges.array_view() });
+		if (try to = analysis::hierarchy_item(context, group.decl)) calls.push({ to, group.ranges.array_view() });
 	}
 	return calls.array_view();
 }

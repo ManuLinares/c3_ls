@@ -12,9 +12,9 @@ macro LspProject* @project(LspProject* proj)
 	return proj;
 }
 
-macro CallHierarchyItem @item_at(LspProject* proj, String path, uint line, uint character)
+macro HierarchyItem @item_at(LspProject* proj, String path, uint line, uint character)
 {
-	CallHierarchyItem[] items = call_hierarchy::prepare(proj, uri::from_file_path(tmem, path), { line, character })!!;
+	HierarchyItem[] items = call_hierarchy::prepare(proj, uri::from_file_path(tmem, path), { line, character })!!;
 	test::eq(items.len, 1);
 	return items[0];
 }
@@ -23,7 +23,7 @@ fn void prepare_on_a_declaration_names_it() @test
 {
 	LspProject proj;
 	defer proj.free();
-	CallHierarchyItem leaf = @item_at(@project(&proj), "/virtual/lib.c3", 1, 8);
+	HierarchyItem leaf = @item_at(@project(&proj), "/virtual/lib.c3", 1, 8);
 	test::eq(leaf.name, "leaf");
 	assert(leaf.kind == SymbolKind.FUNCTION);
 	assert(leaf.uri.ends_with("lib.c3"));
@@ -36,7 +36,7 @@ fn void prepare_on_a_call_names_its_target() @test
 {
 	LspProject proj;
 	defer proj.free();
-	CallHierarchyItem run = @item_at(@project(&proj), "/virtual/app.c3", 13, 10);
+	HierarchyItem run = @item_at(@project(&proj), "/virtual/app.c3", 13, 10);
 	test::eq(run.name, "run");
 	assert(run.uri.ends_with("app.c3"));
 	assert(run.selection_range.start.line == 3);
@@ -46,7 +46,7 @@ fn void prepare_on_a_variable_finds_nothing() @test
 {
 	LspProject proj;
 	defer proj.free();
-	CallHierarchyItem[] items = call_hierarchy::prepare(@project(&proj), uri::from_file_path(tmem, "/virtual/app.c3"), { 12, 7 })!!;
+	HierarchyItem[] items = call_hierarchy::prepare(@project(&proj), uri::from_file_path(tmem, "/virtual/app.c3"), { 12, 7 })!!;
 	test::eq(items.len, 0);
 }
 
@@ -54,7 +54,7 @@ fn void incoming_calls_group_call_sites_by_caller() @test
 {
 	LspProject proj;
 	defer proj.free();
-	CallHierarchyItem leaf = @item_at(@project(&proj), "/virtual/lib.c3", 1, 8);
+	HierarchyItem leaf = @item_at(@project(&proj), "/virtual/lib.c3", 1, 8);
 	CallHierarchyIncomingCall[] calls = call_hierarchy::incoming(&proj, leaf)!!;
 	test::eq(calls.len, 3);
 	foreach (call : calls)
@@ -82,7 +82,7 @@ fn void outgoing_calls_group_call_sites_by_callee() @test
 {
 	LspProject proj;
 	defer proj.free();
-	CallHierarchyItem run = @item_at(@project(&proj), "/virtual/app.c3", 3, 8);
+	HierarchyItem run = @item_at(@project(&proj), "/virtual/app.c3", 3, 8);
 	CallHierarchyOutgoingCall[] calls = call_hierarchy::outgoing(&proj, run)!!;
 	test::eq(calls.len, 3);
 	foreach (call : calls)
@@ -107,7 +107,7 @@ fn void outgoing_calls_skip_function_pointers() @test
 {
 	LspProject proj;
 	defer proj.free();
-	CallHierarchyItem main = @item_at(@project(&proj), "/virtual/app.c3", 10, 9);
+	HierarchyItem main = @item_at(@project(&proj), "/virtual/app.c3", 10, 9);
 	CallHierarchyOutgoingCall[] calls = call_hierarchy::outgoing(&proj, main)!!;
 	test::eq(calls.len, 1);
 	test::eq(calls[0].to.name, "run");
@@ -118,8 +118,8 @@ fn void calls_requests_decode_their_item() @test
 	String json = `{"jsonrpc":"2.0","id":1,"method":"callHierarchy/incomingCalls","params":{"item":{"name":"leaf","kind":12,"tags":[],"uri":"file:///virtual/lib.c3","range":{"start":{"line":1,"character":0},"end":{"line":1,"character":28}},"selectionRange":{"start":{"line":1,"character":7},"end":{"line":1,"character":11}},"data":{"x":1}}}}`;
 	LspMessage message = translator::decode(tmem, json)!!.message;
 	assert(message.method == MessageKind.CALL_INCOMING);
-	test::eq(message.params.call_hierarchy_calls.item.name, "leaf");
-	assert(message.params.call_hierarchy_calls.item.selection_range.start.character == 7);
+	test::eq(message.params.hierarchy_item.item.name, "leaf");
+	assert(message.params.hierarchy_item.item.selection_range.start.character == 7);
 }
 
 fn void calls_through_an_alias_reach_its_function() @test
@@ -129,7 +129,7 @@ fn void calls_through_an_alias_reach_its_function() @test
 	defer proj.free();
 	proj.workspace.process_file("/virtual/lib.c3", "module lib;\nfn int leaf(int x) => x + 1;\n");
 	proj.workspace.process_file("/virtual/app.c3", "module app;\nimport lib;\nalias inc = lib::leaf;\nfn int run() => inc(1);\n");
-	CallHierarchyItem leaf = @item_at(&proj, "/virtual/lib.c3", 1, 8);
+	HierarchyItem leaf = @item_at(&proj, "/virtual/lib.c3", 1, 8);
 	CallHierarchyIncomingCall[] incoming = call_hierarchy::incoming(&proj, leaf)!!;
 	test::eq(incoming.len, 1);
 	test::eq(incoming[0].from.name, "run");

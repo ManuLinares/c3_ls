@@ -37,6 +37,30 @@ fn LspLocation[] locations_of(LspProject* project, Uri uri, Node*[] nodes) @loca
 }
 
 <*
+ Declarations whose interface list names `iface`: implementing types and extending interfaces.
+*>
+fn Node*[]? listers(AnalyzerContext* context, Node* iface) @local
+{
+	String name = cursor::decl_name(iface)!.text;
+	List{Node*} found;
+	found.tinit();
+	context.files.@each(; path, sf)
+	{
+		if (sf.mentions(name))
+		{
+			foreach (stmt : sf.ast.statements)
+			{
+				foreach (entry : declared_interfaces(stmt))
+				{
+					if (try named = type_named_by(context, sf, entry) && named == iface && !found.contains(stmt)) found.push(stmt);
+				}
+			}
+		}
+	};
+	return found.array_view();
+}
+
+<*
  Types implementing `iface`, directly or through the interfaces extending it.
 *>
 fn Node*[]? implementers(AnalyzerContext* context, Node* iface) @local
@@ -48,25 +72,11 @@ fn Node*[]? implementers(AnalyzerContext* context, Node* iface) @local
 	types.tinit();
 	for (sz i = 0; i < interfaces.len(); i++)
 	{
-		Node* parent = interfaces[i];
-		String name = cursor::decl_name(parent)!.text;
-		context.files.@each(; path, sf)
+		foreach (lister : listers(context, interfaces[i])!)
 		{
-			if (sf.mentions(name))
-			{
-				foreach (stmt : sf.ast.statements)
-				{
-					foreach (entry : declared_interfaces(stmt))
-					{
-						if (try named = type_named_by(context, sf, entry) && named == parent)
-						{
-							List{Node*}* into = stmt.kind == INTERFACE_DECL ? &interfaces : &types;
-							if (!into.contains(stmt)) into.push(stmt);
-						}
-					}
-				}
-			}
-		};
+			List{Node*}* into = lister.kind == INTERFACE_DECL ? &interfaces : &types;
+			if (!into.contains(lister)) into.push(lister);
+		}
 	}
 	return types.array_view();
 }
@@ -163,4 +173,63 @@ fn LspLocation[]? find_declarations(LspProject* project, Uri uri, LspPosition po
 	if (!found.len()) found.push(decl);
 
 	return locations_of(project, uri, found.array_view());
+}
+
+fn bool is_type(Node* decl) @local
+{
+	switch (decl.kind)
+	{
+		case STRUCT_DECL:
+		case ENUM_DECL:
+		case TYPEDEF_DECL:
+		case INTERFACE_DECL:
+			return true;
+		default:
+			return false;
+	}
+}
+
+fn HierarchyItem[] items_of(AnalyzerContext* context, Node*[] decls) @local
+{
+	List{HierarchyItem} items;
+	items.tinit();
+	foreach (decl : decls)
+	{
+		if (try item = analysis::hierarchy_item(context, decl)) items.push(item);
+	}
+	return items.array_view();
+}
+
+fn HierarchyItem[]? prepare_type_hierarchy(LspProject* project, Uri uri, LspPosition pos)
+{
+	SourceFile* sf = project.workspace.get_source_file_by_path(uri.path)!;
+	Node* decl = query::resolve_symbol_at(project.workspace.ctx, sf, { (int)pos.line, (int)pos.character })!;
+	return is_type(decl) ? items_of(project.workspace.ctx, { decl }) : {};
+}
+
+<*
+ Interfaces the type or interface `item` lists.
+*>
+fn HierarchyItem[]? supertypes(LspProject* project, HierarchyItem item)
+{
+	Node* decl = analysis::hierarchy_decl(project, item)!;
+	AnalyzerContext* context = project.workspace.ctx;
+	SourceFile* sf = source_file::file_of(context, decl)!;
+	List{Node*} parents;
+	parents.tinit();
+	foreach (entry : declared_interfaces(decl))
+	{
+		if (try parent = type_named_by(context, sf, entry)) parents.push(parent);
+	}
+	return items_of(context, parents.array_view());
+}
+
+<*
+ Types and interfaces listing the interface `item`.
+*>
+fn HierarchyItem[]? subtypes(LspProject* project, HierarchyItem item)
+{
+	Node* decl = analysis::hierarchy_decl(project, item)!;
+	if (decl.kind != INTERFACE_DECL) return {};
+	return items_of(project.workspace.ctx, listers(project.workspace.ctx, decl)!);
 }

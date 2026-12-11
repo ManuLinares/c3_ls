@@ -43,6 +43,7 @@ enum MessageKind : char (String name, typeid params)
 	SEM_TOKENS_RANGE    { "textDocument/semanticTokens/range", void },
 	SEM_TOKENS_DELTA    { "textDocument/semanticTokens/full/delta", void },
 	PREPARE_CALL_HIER   { "textDocument/prepareCallHierarchy", CallHierarchyPrepareParams },
+	PREPARE_TYPE_HIER   { "textDocument/prepareTypeHierarchy", GoToDefinitionParams },
 	LINKED_EDITING      { "textDocument/linkedEditingRange", void },
 	MONIKER             { "textDocument/moniker", void },
 
@@ -68,10 +69,10 @@ enum MessageKind : char (String name, typeid params)
 	WS_CODELENS_REFRESH { "workspace/codeLens/refresh", void },
 	WS_INLAY_REFRESH    { "workspace/inlayHint/refresh", void },
 
-	CALL_INCOMING    { "callHierarchy/incomingCalls", CallHierarchyCallsParams },
-	CALL_OUTGOING    { "callHierarchy/outgoingCalls", CallHierarchyCallsParams },
-	TYPE_SUPERTYPES  { "typeHierarchy/supertypes", void },
-	TYPE_SUBTYPES    { "typeHierarchy/subtypes", void },
+	CALL_INCOMING    { "callHierarchy/incomingCalls", HierarchyItemParams },
+	CALL_OUTGOING    { "callHierarchy/outgoingCalls", HierarchyItemParams },
+	TYPE_SUPERTYPES  { "typeHierarchy/supertypes", HierarchyItemParams },
+	TYPE_SUBTYPES    { "typeHierarchy/subtypes", HierarchyItemParams },
 
 	COMPLETION_RESOLVE { "completionItem/resolve", CompletionItem },
 
@@ -250,9 +251,9 @@ struct CallHierarchyPrepareParams
 	LspPosition position;
 }
 
-struct CallHierarchyCallsParams
+struct HierarchyItemParams
 {
-	CallHierarchyItem item;
+	HierarchyItem item;
 }
 
 struct PrepareRenameParams
@@ -358,7 +359,7 @@ union MessageParams
 	DocumentHighlightParams document_highlight;
 	SelectionRangeParams selection_range;
 	CallHierarchyPrepareParams prepare_call_hierarchy;
-	CallHierarchyCallsParams call_hierarchy_calls;
+	HierarchyItemParams hierarchy_item;
 	PrepareRenameParams prepare_rename;
 	RenameParams rename;
 	SemanticTokensParams semantic_tokens;

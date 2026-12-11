@@ -439,8 +439,11 @@ fn void? route(LspMessage* message) @local
 		case REFERENCES: on_references(message, &message.params.references)!;
 		case DOCUMENT_HIGHLIGHT: on_document_highlight(message, &message.params.document_highlight)!;
 		case PREPARE_CALL_HIER: on_prepare_call_hierarchy(message, &message.params.prepare_call_hierarchy)!;
-		case CALL_INCOMING: on_incoming_calls(message, &message.params.call_hierarchy_calls)!;
-		case CALL_OUTGOING: on_outgoing_calls(message, &message.params.call_hierarchy_calls)!;
+		case CALL_INCOMING: on_incoming_calls(message, &message.params.hierarchy_item)!;
+		case CALL_OUTGOING: on_outgoing_calls(message, &message.params.hierarchy_item)!;
+		case PREPARE_TYPE_HIER: on_prepare_type_hierarchy(message, &message.params.definition)!;
+		case TYPE_SUPERTYPES: on_supertypes(message, &message.params.hierarchy_item)!;
+		case TYPE_SUBTYPES: on_subtypes(message, &message.params.hierarchy_item)!;
 		case HELP: on_signature_help(message, &message.params.signature_help)!;
 		case RENAME: on_rename(message, &message.params.rename)!;
 		case PREPARE_RENAME: on_prepare_rename(message, &message.params.prepare_rename)!;
@@ -488,8 +491,6 @@ fn void? route(LspMessage* message) @local
 		case WS_SEM_REFRESH:
 		case WS_CODELENS_REFRESH:
 		case WS_INLAY_REFRESH:
-		case TYPE_SUPERTYPES:
-		case TYPE_SUBTYPES:
 		case CANCEL:
 		case PROGRESS:
 		case LOG_TRACE:
@@ -523,6 +524,7 @@ fn void? on_initialize(LspMessage* message, InitializeParams* params)
 			.referencesProvider = true,
 			.documentHighlightProvider = true,
 			.callHierarchyProvider = true,
+			.typeHierarchyProvider = true,
 			.renameProvider = {.prepareProvider = true },
 			.semanticTokensProvider = {
 				.legend = {
@@ -742,22 +744,43 @@ fn void? on_document_highlight(LspMessage* message, DocumentHighlightParams* par
 fn void? on_prepare_call_hierarchy(LspMessage* message, CallHierarchyPrepareParams* params)
 {
 	Document doc = open_document(params.text_document.uri)!;
-	CallHierarchyItem[]? items = call_hierarchy::prepare(doc.project, doc.uri, params.position);
-	respond{CallHierarchyItem[]}(message, items ?? {});
+	HierarchyItem[]? items = call_hierarchy::prepare(doc.project, doc.uri, params.position);
+	respond{HierarchyItem[]}(message, items ?? {});
 }
 
-fn void? on_incoming_calls(LspMessage* message, CallHierarchyCallsParams* params)
+fn void? on_incoming_calls(LspMessage* message, HierarchyItemParams* params)
 {
 	Document doc = open_document(params.item.uri)!;
 	CallHierarchyIncomingCall[]? calls = call_hierarchy::incoming(doc.project, params.item);
 	respond{CallHierarchyIncomingCall[]}(message, calls ?? {});
 }
 
-fn void? on_outgoing_calls(LspMessage* message, CallHierarchyCallsParams* params)
+fn void? on_outgoing_calls(LspMessage* message, HierarchyItemParams* params)
 {
 	Document doc = open_document(params.item.uri)!;
 	CallHierarchyOutgoingCall[]? calls = call_hierarchy::outgoing(doc.project, params.item);
 	respond{CallHierarchyOutgoingCall[]}(message, calls ?? {});
+}
+
+fn void? on_prepare_type_hierarchy(LspMessage* message, GoToDefinitionParams* params)
+{
+	Document doc = open_document(params.document.uri)!;
+	HierarchyItem[]? items = implementation::prepare_type_hierarchy(doc.project, doc.uri, params.position);
+	respond{HierarchyItem[]}(message, items ?? {});
+}
+
+fn void? on_supertypes(LspMessage* message, HierarchyItemParams* params)
+{
+	Document doc = open_document(params.item.uri)!;
+	HierarchyItem[]? items = implementation::supertypes(doc.project, params.item);
+	respond{HierarchyItem[]}(message, items ?? {});
+}
+
+fn void? on_subtypes(LspMessage* message, HierarchyItemParams* params)
+{
+	Document doc = open_document(params.item.uri)!;
+	HierarchyItem[]? items = implementation::subtypes(doc.project, params.item);
+	respond{HierarchyItem[]}(message, items ?? {});
 }
 
 fn void? on_prepare_rename(LspMessage* message, PrepareRenameParams* params)

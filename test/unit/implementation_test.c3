@@ -113,3 +113,44 @@ fn void anything_else_declares_where_it_is_defined() @test
 	test::eq(@declaration_lines(16, 9), "16 ");
 	test::eq(@declaration_lines(16, 29), "3 ");
 }
+
+<*
+ Sorted "name:line" of the supertypes, or with `sub` the subtypes, of the type at `line`:`character`.
+*>
+macro String @hierarchy(uint line, uint character, bool sub)
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+	proj.workspace.process_file("/virtual/shapes.c3", SOURCE);
+	HierarchyItem[] items = implementation::prepare_type_hierarchy(&proj, uri::from_file_path(tmem, "/virtual/shapes.c3"), { line, character })!!;
+	assert(items.len == 1);
+	HierarchyItem[] found = sub ? implementation::subtypes(&proj, items[0])!! : implementation::supertypes(&proj, items[0])!!;
+	String[] names = alloc::new_array(tmem, String, found.len);
+	foreach (i, item : found) names[i] = string::tformat("%s:%d", item.name, item.selection_range.start.line);
+	sort::quicksort(names);
+	return string::tjoin(names, " ");
+}
+
+fn void a_type_s_supertypes_are_the_interfaces_it_lists() @test
+{
+	test::eq(@hierarchy(11, 7, false), "Solid:5");
+	test::eq(@hierarchy(5, 10, false), "Shape:1");
+	test::eq(@hierarchy(1, 10, false), "");
+}
+
+fn void an_interface_s_subtypes_are_what_lists_it_directly() @test
+{
+	test::eq(@hierarchy(1, 10, true), "Meters:14 Solid:5 Square:9");
+	test::eq(@hierarchy(5, 10, true), "Cube:11");
+	test::eq(@hierarchy(9, 7, true), "");
+}
+
+fn void only_types_have_a_type_hierarchy() @test
+{
+	LspProject proj;
+	proj.init(mem);
+	defer proj.free();
+	proj.workspace.process_file("/virtual/shapes.c3", SOURCE);
+	test::eq(implementation::prepare_type_hierarchy(&proj, uri::from_file_path(tmem, "/virtual/shapes.c3"), { 16, 9 })!!.len, 0);
+}
