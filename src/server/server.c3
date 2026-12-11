@@ -235,10 +235,18 @@ fn LspDiagnostic[] diagnostics_for_path(String file_path, LspWorkspace* ws)
 	List{LspDiagnostic} all;
 	all.tinit();
 	all.push_all(owner.get_diagnostics(file_path));
-	// c3c checks a file outside any project only when it needs nothing a build supplies.
+	// c3c checks a file outside any project's build only when it needs nothing a build supplies.
 	if (owner_project == &project_manager.default_project && !is_stdlib_file(file_path) && !owner_project.checks_alone(norm_path))
 	{
-		all.push({ .severity = 3, .source = "c3ls", .message = "Not in a project: compiler checks are off. Add a project.json for full diagnostics." });
+		bool in_project_folder;
+		project_manager.projects.@each(; root, p)
+		{
+			in_project_folder = in_project_folder || core::is_in_dir(norm_path, root);
+		};
+		String message = in_project_folder
+			? "Not in the project's sources: compiler checks are off. Add it to \"sources\" in project.json for full diagnostics."
+			: "Not in a project: compiler checks are off. Add a project.json for full diagnostics.";
+		all.push({ .severity = 3, .source = "c3ls", .message = message });
 	}
 	project_manager.@each_project(; LspProject* p)
 	{

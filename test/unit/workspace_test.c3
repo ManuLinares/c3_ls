@@ -310,7 +310,7 @@ fn void file_a_project_loaded_opens_in_that_project()
 {
 	workspace_fixture::@in_workspace("c3_ls_loaded_file_routing_test", {
 		{ "std/shared.c3", "module std::shared;\n" },
-		{ "ws/project.json", "{}" },
+		{ "ws/project.json", `{ "sources": [ "a.c3" ] }` },
 	}; Path root)
 	{
 		LspProject* owner = workspace_fixture::project_of(root, "std/shared.c3");
@@ -323,8 +323,8 @@ fn void file_several_projects_loaded_opens_in_the_active_one()
 {
 	workspace_fixture::@in_workspace("c3_ls_active_file_routing_test", {
 		{ "std/shared.c3", "module std::shared;\n" },
-		{ "ws/p1/project.json", "{}" },
-		{ "ws/p2/project.json", "{}" },
+		{ "ws/p1/project.json", `{ "sources": [ "a.c3" ] }` },
+		{ "ws/p2/project.json", `{ "sources": [ "a.c3" ] }` },
 	}; Path root)
 	{
 		foreach (name : (String[]){ "ws/p1/a.c3", "ws/p2/a.c3", "ws/p1/a.c3" })
@@ -339,8 +339,8 @@ fn void open_shared_file_stays_with_the_project_it_opened_in()
 {
 	workspace_fixture::@in_workspace("c3_ls_sticky_file_routing_test", {
 		{ "std/shared.c3", "module std::shared;\n" },
-		{ "ws/p1/project.json", "{}" },
-		{ "ws/p2/project.json", "{}" },
+		{ "ws/p1/project.json", `{ "sources": [ "a.c3" ] }` },
+		{ "ws/p2/project.json", `{ "sources": [ "a.c3" ] }` },
 	}; Path root)
 	{
 		LspProject* p1 = workspace_fixture::project_of(root, "ws/p1/a.c3");

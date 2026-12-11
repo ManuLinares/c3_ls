@@ -288,10 +288,6 @@ fn void test_c3c_checks_stdlib_and_standalone_files() => @pool()
 		cache::save_trust_level(d, "include")!!;
 		test::eq(@c3c_args_for(d, d, string::tformat("%s/src/main.c3", d), sources), string::tformat("--path %s build --lsp --warn-builtin=no --trust=include", d));
 		(void)file::delete(string::tformat("%s/build/.lsp-cache/.trust", d));
-
-		// A file in the project folder that its build does not compile is checked alone.
-		String stray = string::tformat("%s/ahh.c3", d);
-		test::eq(@c3c_args_for(d, d, stray, sources), string::tformat("compile -C %s --lsp --warn-builtin=no", stray));
 	$endif
 }
 

@@ -42,7 +42,9 @@ fn void edited_project_config_is_reloaded() => @pool()
 	server::on_did_change_watched(null, &&(DidChangeWatchedFilesParams){ .changes = { { .uri = config_uri, .type = 2 } } })!!;
 	assert(!proj.files.has_key(a_key));
 	assert(proj.files.has_key(b_key));
-	test::eq(proj.files[unsaved_key]!!.text, "module unsaved;\n");
+	// The open document the config no longer builds becomes a free file, with its text.
+	assert(!proj.files.has_key(unsaved_key));
+	test::eq(server::project_manager.default_project.files[unsaved_key]!!.text, "module unsaved;\n");
 
 	// A client without file watching reports the config's save instead.
 	file::save(config, `{ "sources": [ "a/**" ] }`)!!;

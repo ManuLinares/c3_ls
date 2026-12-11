@@ -39,8 +39,8 @@ fn void symbols_shared_by_projects_are_listed_once()
 {
 	workspace_fixture::@in_workspace("c3_ls_shared_symbols_test", {
 		{ "std/shared.c3", "module std::shared;\nfn void shared_fn() {}\n" },
-		{ "ws/p1/project.json", "{}" },
-		{ "ws/p2/project.json", "{}" },
+		{ "ws/p1/project.json", `{ "sources": [ "a.c3" ] }` },
+		{ "ws/p2/project.json", `{ "sources": [ "a.c3" ] }` },
 	}; Path root)
 	{
 		test::eq(server::workspace_symbols("shared_fn").len, 1);

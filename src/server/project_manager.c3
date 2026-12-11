@@ -104,8 +104,8 @@ fn LspProject* ProjectManager.register_project(&self, String root)
 }
 
 <*
- Moves the documents the editor opened in the default project under `root` to `proj`, with their text,
- so their edits keep reaching the editor's copy.
+ Moves the documents the editor opened in the default project under `root` that `proj` builds to it,
+ with their text, so their edits keep reaching the editor's copy.
 *>
 fn void ProjectManager.adopt_open_documents(&self, LspProject* proj, String root)
 {
@@ -115,7 +115,7 @@ fn void ProjectManager.adopt_open_documents(&self, LspProject* proj, String root
 	paths.tinit();
 	self.default_project.files.@each(; path, file)
 	{
-		if (file.is_open && is_in_dir(path, root))
+		if (file.is_open && is_in_dir(path, root) && proj.builds_file(path))
 		{
 			docs.push({ .uri = file.uri.to_raw_string(tmem), .language_id = "c3", .version = file.version, .text = file.text.copy(tmem) });
 			paths.push(path.copy(tmem));
@@ -203,7 +203,20 @@ fn void ProjectManager.reload_config(&self, String root)
 	proj.free();
 	proj.init(self.allocator, self.shared_files);
 	proj.config = conf;
-	foreach (doc : open_docs) proj.open_file(doc, is_open: true);
+	// Documents the new config no longer builds become free files; free ones it builds join it.
+	foreach (doc : open_docs)
+	{
+		if (proj.builds_file(uri::parse(tmem, doc.uri).path ?? ""))
+		{
+			proj.open_file(doc, is_open: true);
+		}
+		else
+		{
+			self.default_project.initial_process();
+			self.default_project.open_file(doc, is_open: true);
+		}
+	}
+	self.adopt_open_documents(proj, key);
 	if (was_initialized) proj.initial_process();
 }
 
@@ -266,18 +279,15 @@ fn LspProject* ProjectManager.get_or_create_project_for_path(&self, String file_
 		return &self.default_project;
 	}
 
-	// 1. Longest prefix match against known project roots
+	// 1. The project with the longest root that builds the file
 	String best_root = "";
 	LspProject* best_proj = null;
 	self.projects.@each(; root, proj)
 	{
-		if (is_in_dir(file_path, root))
+		if (is_in_dir(file_path, root) && root.len > best_root.len && proj.builds_file(file_path))
 		{
-			if (root.len > best_root.len)
-			{
-				best_root = root;
-				best_proj = proj;
-			}
+			best_root = root;
+			best_proj = proj;
 		}
 	};
 	if (best_proj)
@@ -313,19 +323,19 @@ fn LspProject* ProjectManager.get_or_create_project_for_path(&self, String file_
 	// 3. Walk up to locate enclosing project.json5 / project.json / manifest.json
 	if (try enclosing_root = find_enclosing_project_root(file_path))
 	{
-		if (try LspProject* existing = self.projects.get(enclosing_root))
+		if (!self.projects.has_key(enclosing_root))
 		{
-			self.active_project = existing;
-			return existing;
+			LspProject* new_proj = self.register_project(enclosing_root);
+			self.adopt_open_documents(new_proj, enclosing_root);
+			new_proj.initial_process();
+			log::info("Dynamically attached project root: %s", enclosing_root);
 		}
-
-		LspProject* new_proj = self.register_project(enclosing_root);
-		self.adopt_open_documents(new_proj, enclosing_root);
-		new_proj.initial_process();
-		log::info("Dynamically attached project root: %s", enclosing_root);
-
-		self.active_project = new_proj;
-		return new_proj;
+		LspProject* proj = self.projects.get(enclosing_root)!!;
+		if (proj.builds_file(file_path))
+		{
+			self.active_project = proj;
+			return proj;
+		}
 	}
 
 	self.default_project.initial_process();

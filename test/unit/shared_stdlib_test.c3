@@ -13,8 +13,8 @@ fn void projects_share_parsed_stdlib_files()
 {
 	workspace_fixture::@in_workspace("c3_ls_shared_stdlib_test", {
 		{ "std/shared.c3", SHARED_SOURCE },
-		{ "ws/p1/project.json", "{}" },
-		{ "ws/p2/project.json", "{}" },
+		{ "ws/p1/project.json", `{ "sources": [ "a.c3" ] }` },
+		{ "ws/p2/project.json", `{ "sources": [ "a.c3" ] }` },
 	}; Path root)
 	{
 		String std_key = workspace_fixture::key(root, "std/shared.c3");
@@ -44,8 +44,8 @@ fn void projects_see_a_shared_file_through_their_own_features()
 {
 	workspace_fixture::@in_workspace("c3_ls_shared_stdlib_features_test", {
 		{ "std/shared.c3", "module std::shared;\nstruct Thing { int a; }\nfn void Thing.only_with_fa(&self) @feat(FA) {}\nfn void Thing.only_without_fa(&self) @feat(!FA) {}\n" },
-		{ "ws/p1/project.json", `{ "features": [ "FA" ] }` },
-		{ "ws/p2/project.json", "{}" },
+		{ "ws/p1/project.json", `{ "sources": [ "a.c3" ], "features": [ "FA" ] }` },
+		{ "ws/p2/project.json", `{ "sources": [ "a.c3" ] }` },
 	}; Path root)
 	{
 		assert(@offers(root, "ws/p1/a.c3", "only_with_fa"));
@@ -59,8 +59,8 @@ fn void editing_a_shared_file_parses_a_private_copy()
 {
 	workspace_fixture::@in_workspace("c3_ls_shared_stdlib_edit_test", {
 		{ "std/shared.c3", SHARED_SOURCE },
-		{ "ws/p1/project.json", "{}" },
-		{ "ws/p2/project.json", "{}" },
+		{ "ws/p1/project.json", `{ "sources": [ "a.c3" ] }` },
+		{ "ws/p2/project.json", `{ "sources": [ "a.c3" ] }` },
 	}; Path root)
 	{
 		String std_key = workspace_fixture::key(root, "std/shared.c3");
@@ -84,8 +84,8 @@ fn void closing_a_stdlib_file_shares_it_again()
 {
 	workspace_fixture::@in_workspace("c3_ls_shared_stdlib_close_test", {
 		{ "std/shared.c3", SHARED_SOURCE },
-		{ "ws/p1/project.json", "{}" },
-		{ "ws/p2/project.json", "{}" },
+		{ "ws/p1/project.json", `{ "sources": [ "a.c3" ] }` },
+		{ "ws/p2/project.json", `{ "sources": [ "a.c3" ] }` },
 	}; Path root)
 	{
 		ProjectManager* pm = &server::project_manager;

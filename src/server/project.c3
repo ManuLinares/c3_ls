@@ -455,38 +455,54 @@ fn bool LspProject.is_test_source_file(&self, String file_path)
 }
 
 <*
- Whether the project's c3c build compiles `file_path`: one of its sources or test sources,
- a library on its dependency search paths, or the stdlib.
+ Whether the project's c3c build compiles `file_path`: one of its sources or test sources (only
+ the LSP_TARGET target's when there is one), a library on its dependency search paths, or the stdlib.
 *>
 fn bool LspProject.builds_file(&self, String file_path)
 {
-	switch
+	if (server::is_stdlib_file(file_path) || self.file_matches_patterns(file_path, self.all_dependency_search_paths())) return true;
+	String lsp_target = self.lsp_target();
+	if (lsp_target.len)
 	{
-		case server::is_stdlib_file(file_path):
-		case self.is_test_source_file(file_path):
-		case self.file_matches_patterns(file_path, self.config.sources):
-		case self.file_matches_patterns(file_path, self.all_dependency_search_paths()):
-			return true;
+		TargetConfig target = self.config.targets[lsp_target]!!;
+		if (self.file_matches_patterns(file_path, target.sources_override.len ? target.sources_override : self.config.sources)) return true;
+		if (self.file_matches_patterns(file_path, target.test_sources_override.len ? target.test_sources_override : self.config.test_sources)) return true;
+		if (!target.sources_override.len && self.file_matches_patterns(file_path, target.sources)) return true;
+		return !target.test_sources_override.len && self.file_matches_patterns(file_path, target.test_sources);
 	}
+	if (self.file_matches_patterns(file_path, self.config.sources)) return true;
+	if (self.file_matches_patterns(file_path, self.config.test_sources)) return true;
 	if (self.config.targets.is_initialized())
 	{
 		self.config.targets.@each(; target_name, target_conf)
 		{
 			if (self.file_matches_patterns(file_path, target_conf.own_sources())) return true;
+			if (self.file_matches_patterns(file_path, target_conf.own_test_sources())) return true;
 		};
 	}
 	return false;
 }
 
+<*
+ The target with the LSP_TARGET feature, which c3ls passes to `c3c build` for diagnostics, or ""
+ when none has it.
+*>
+fn String LspProject.lsp_target(&self)
+{
+	if (!self.config.targets.is_initialized()) return "";
+	self.config.targets.@each(; target_name, target_conf)
+	{
+		if (array::contains(target_conf.own_features(), "LSP_TARGET")) return target_name;
+	};
+	return "";
+}
+
 fn String LspProject.get_c3c_target(&self, String file_path)
 {
+	String lsp_target = self.lsp_target();
+	if (lsp_target.len) return lsp_target;
 	if (self.config.targets.is_initialized())
 	{
-		self.config.targets.@each(; target_name, target_conf)
-		{
-			if (array::contains(target_conf.own_features(), "LSP_TARGET")) return target_name;
-		};
-
 		self.config.targets.@each(; target_name, target_conf)
 		{
 			if (self.file_matches_patterns(file_path, target_conf.own_sources())) return target_name;
@@ -642,8 +658,6 @@ fn void LspProject.run_c3c_diagnostics(&self, String user_file_path) => @pool()
 			cmd.push_all({ "compile", "-C", "-" });
 		case self.config.root_path.len == 0:
 			if (!self.checks_alone(user_file_path)) return;
-			cmd.push_all({ "compile", "-C", user_file_path });
-		case !self.builds_file(user_file_path):
 			cmd.push_all({ "compile", "-C", user_file_path });
 		default:
 			cmd.push_all({ "--path", self.config.root_path });
