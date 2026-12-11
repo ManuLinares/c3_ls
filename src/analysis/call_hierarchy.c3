@@ -37,15 +37,11 @@ fn ChildVisitResult enter(Node* node, Node* parent, void* data) @local
 	if (is_callable(node)) walk.caller = node;
 	if (node.kind != CALL_EXPR || !walk.caller) return RECURSE;
 
-	CallExpr* call = node.as(CallExpr);
-	Node* callee = query::call_target(walk.context, walk.sf, call).decl;
+	CallTarget target = query::call_target(walk.context, walk.sf, node.as(CallExpr));
+	Node* callee = target.decl;
 	if (!callee || !is_callable(callee)) return RECURSE;
 	if (walk.target && callee != walk.target) return RECURSE;
-
-	// `call_target` resolved through the name, so an access names its member.
-	Node* name = call.callee.kind == ACCESS_EXPR ? call.callee.as(AccessExpr).member.get()!! : call.callee;
-	if (name.kind == GENERIC_IDENT_EXPR) name = name.as(GenericIdentExpr).left;
-	LspRange range = analysis::to_lsp_range(name.as(IdentExpr).ident.range);
+	LspRange range = analysis::to_lsp_range(target.name.range);
 
 	Node* key = walk.target ? walk.caller : callee;
 	foreach (&group : walk.groups)

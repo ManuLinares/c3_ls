@@ -1651,6 +1651,8 @@ struct GenericBinding
 struct CallTarget
 {
 	Node* decl;
+	<* Identifier the call names `decl` by, when it does. *>
+	Ident* name;
 	NodeArray params;
 	sz first_param;
 	GenericBinding binding;
@@ -1697,7 +1699,7 @@ fn CallTarget target_of(AnalyzerContext* context, SourceFile* sf, Node* name, Ac
 	Node* decl = aliased_declaration(context, named);
 	bool callable = decl.kind == FN_DECL || decl.kind == MACRO_DECL || (decl.kind == VAR_DECL && @ok(function_type(context, sf, decl.as(VarDecl).type.get())));
 	if (!callable) return {};
-	CallTarget target = { .decl = decl, .params = callable_params(context, sf, decl), .binding = call_binding(context, sf, decl, access, generic) };
+	CallTarget target = { .decl = decl, .name = ident, .params = callable_params(context, sf, decl), .binding = call_binding(context, sf, decl, access, generic) };
 	if (access && target.params.len && @ok(receiver_type_expr(decl)) && access.left.kind != TYPE_EXPR) target.first_param = 1;
 	return target;
 }
