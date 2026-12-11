@@ -433,6 +433,7 @@ fn void? route(LspMessage* message) @local
 		case HOVER: on_hover(message, &message.params.hover)!;
 		case COMPLETION: on_completion(message, &message.params.completion)!;
 		case DEFINITION: on_definition(message, &message.params.definition)!;
+		case TYPE_DEFINITION: on_type_definition(message, &message.params.definition)!;
 		case REFERENCES: on_references(message, &message.params.references)!;
 		case DOCUMENT_HIGHLIGHT: on_document_highlight(message, &message.params.document_highlight)!;
 		case PREPARE_CALL_HIER: on_prepare_call_hierarchy(message, &message.params.prepare_call_hierarchy)!;
@@ -464,7 +465,6 @@ fn void? route(LspMessage* message) @local
 		case CODE_LENS:
 		case CODE_LENS_RESOLVE:
 		case SELECTION_RANGE:
-		case TYPE_DEFINITION:
 		case IMPLEMENTATION:
 		case INLAY_HINT_RESOLVE:
 		case DIAGNOSTIC:
@@ -513,6 +513,7 @@ fn void? on_initialize(LspMessage* message, InitializeParams* params)
 			},
 			.hoverProvider = true,
 			.definitionProvider = true,
+			.typeDefinitionProvider = true,
 			.signatureHelpProvider = {
 				.triggerCharacters = { "(", "," },
 				.retriggerCharacters = { "," }
@@ -691,6 +692,13 @@ fn void? on_signature_help(LspMessage* message, SignatureHelpParams* params)
 	Document doc = open_document(params.text_document.uri)!;
 	SignatureHelpResult? help_res = signature_help::signature_help(doc.project, doc.uri, params.position);
 	respond{SignatureHelpResult}(message, help_res ?? { .signatures = {} });
+}
+
+fn void? on_type_definition(LspMessage* message, GoToDefinitionParams* params)
+{
+	Document doc = open_document(params.document.uri)!;
+	LspLocation[]? defs = definition::goto_type_definition(doc.project, doc.uri, params.position);
+	respond{LspLocation[]}(message, defs ?? {});
 }
 
 fn void? on_references(LspMessage* message, ReferenceParams* params)

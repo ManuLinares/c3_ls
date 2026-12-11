@@ -50,6 +50,7 @@ struct LspServerCapabilities
 	CompletionOptions completionProvider;
 	bool hoverProvider;
 	bool definitionProvider;
+	bool typeDefinitionProvider;
 	SignatureHelpOptions signatureHelpProvider;
 	bool referencesProvider;
 	bool documentHighlightProvider;

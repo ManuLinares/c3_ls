@@ -116,3 +116,38 @@ fn LspLocation[]? goto_definition(LspProject* project, Uri uri, LspPosition pos)
 
 	return {};
 }
+
+<*
+ Declaration of the type of the expression or declaration at `pos`, through pointers,
+ optionals, slices, arrays and generic arguments.
+*>
+fn LspLocation[]? goto_type_definition(LspProject* project, Uri uri, LspPosition pos)
+{
+	SourceFile* sf = project.workspace.get_source_file_by_path(uri.path)!;
+	AnalyzerContext* context = project.workspace.ctx;
+	Location loc = { (int)pos.line, (int)pos.character };
+	Node* node = query::node_at(sf, loc)!;
+
+	String type;
+	if (@ok(cursor::decl_name(node)))
+	{
+		type = query::type_of_symbol(context, sf, node, loc);
+	}
+	else
+	{
+		// A callee stands for its call, typed by what it returns.
+		List{Node*} stack = query::ancestors_of(sf, node);
+		sz at = stack.len() - 1;
+		if (at > 0 && stack[at - 1].kind == CALL_EXPR && stack[at - 1].as(CallExpr).callee == stack[at]) at--;
+		type = query::type_of(context, sf, stack[at], loc);
+	}
+	String name = query::bare_type_name(type);
+	name = query::bare_type_name(name[:name.index_of_char('[') ?? name.len]);
+	Node* decl = query::find_type_node_in_context(context, sf, name, loc)!;
+
+	LspLocation location;
+	if (!node_to_location(project, uri, decl, &location)) return {};
+	LspLocation[] found = alloc::new_array(tmem, LspLocation, 1);
+	found[0] = location;
+	return found;
+}

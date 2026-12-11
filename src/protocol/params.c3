@@ -35,7 +35,7 @@ enum MessageKind : char (String name, typeid params)
 	CODE_LENS_RESOLVE   { "textDocument/codeLens/resolve", void },
 	FOLDING_RANGE       { "textDocument/foldingRange", FoldingRangeParams },
 	SELECTION_RANGE     { "textDocument/selectionRange", void },
-	TYPE_DEFINITION     { "textDocument/typeDefinition", void },
+	TYPE_DEFINITION     { "textDocument/typeDefinition", GoToDefinitionParams },
 	IMPLEMENTATION      { "textDocument/implementation", void },
 	INLAY_HINT          { "textDocument/inlayHint", InlayHintParams },
 	INLAY_HINT_RESOLVE  { "textDocument/inlayHint/resolve", void },
