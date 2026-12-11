@@ -603,13 +603,10 @@ fn bool LspProject.checks_alone(&self, String path)
 		{
 			if (!path_node || path_node.kind != PATH_EXPR) continue;
 			String name = path_node.as(PathExpr).path.text.strip_suffix("::");
-			// Matched as the analyzer resolves imports: the module, its submodules, or one ending in it.
-			String prefix = string::tformat("%s::", name);
-			String suffix = string::tformat("::%s", name);
 			bool found;
 			ctx.modules.@each(; mod_name, mod)
 			{
-				if (mod_name == name || mod_name.starts_with(prefix) || mod_name.ends_with(suffix))
+				if (sema::import_covers(name, mod_name))
 				{
 					found = true;
 					// A file without a `module` line declares only nodes, in the module named after it.

@@ -43,6 +43,18 @@ fn void analyze_source_file(SemaContext* ctx, SourceFile* sf)
 	run_reference_pass(ctx);
 }
 
+<*
+ Whether `import import_path;` covers the module `module_name`: the module itself, one of its
+ submodules, or a module whose name ends in it.
+*>
+fn bool import_covers(String import_path, String module_name)
+{
+	if (module_name == import_path) return true;
+	if (module_name.len < import_path.len + 2) return false;
+	if (module_name.starts_with(import_path) && module_name[import_path.len:2] == "::") return true;
+	return module_name.ends_with(import_path) && module_name[module_name.len - import_path.len - 2:2] == "::";
+}
+
 fn void analyze_imports(SemaContext* ctx)
 {
 	foreach (Node* node : ctx.context.current_source_file.ast.statements)
@@ -61,11 +73,9 @@ fn void analyze_imports(SemaContext* ctx)
 			bool found_module = ctx.context.modules.has_key(full_path);
 			if (!found_module)
 			{
-				String prefix = string::tformat("%s::", full_path);
-				String suffix = string::tformat("::%s", full_path);
 				foreach (mod_name : ctx.context.modules.key_iter())
 				{
-					if (mod_name.starts_with(prefix) || mod_name.ends_with(suffix))
+					if (import_covers(full_path, mod_name))
 					{
 						found_module = true;
 						break;
