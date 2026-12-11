@@ -300,7 +300,8 @@ struct CodeAction
 	String kind;
 	LspDiagnostic[] diagnostics;
 	bool isPreferred;
-	Command command;
+	WorkspaceEdit* edit @JsonOmitEmpty;
+	Command command @JsonOmitEmpty;
 }
 
 struct CodeActionContext

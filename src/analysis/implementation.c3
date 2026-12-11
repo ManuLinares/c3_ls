@@ -233,3 +233,41 @@ fn HierarchyItem[]? subtypes(LspProject* project, HierarchyItem item)
 	if (decl.kind != INTERFACE_DECL) return {};
 	return items_of(project.workspace.ctx, listers(project.workspace.ctx, decl)!);
 }
+
+<*
+ Stubs for the methods of the interfaces `type` lists, and of their parents, that it lacks,
+ each marked unimplemented; empty when it lacks none.
+*>
+fn String? missing_method_stubs(AnalyzerContext* context, Node* type)
+{
+	SourceFile* sf = source_file::file_of(context, type)!;
+	String type_name = cursor::decl_name(type)!.text;
+	List{Node*} interfaces;
+	interfaces.tinit();
+	foreach (entry : declared_interfaces(type))
+	{
+		if (try iface = type_named_by(context, sf, entry) && iface.kind == INTERFACE_DECL && !interfaces.contains(iface)) interfaces.push(iface);
+	}
+	DString stubs = dstring::temp();
+	List{String} seen;
+	seen.tinit();
+	for (sz i = 0; i < interfaces.len(); i++)
+	{
+		SourceFile* iface_sf = source_file::file_of(context, interfaces[i])!;
+		foreach (method : interfaces[i].as(InterfaceDecl).methods)
+		{
+			String name = cursor::decl_name(method)!.text;
+			if (seen.contains(name) || @ok(own_method(context, type, name))) continue;
+			seen.push(name);
+			FnDecl* fd = method.as(FnDecl);
+			stubs.appendf("\n\nfn %s %s.%s(&self", declaration::node_text(context, fd.ret_type), type_name, name);
+			foreach (param : fd.params) stubs.appendf(", %s", declaration::node_text(context, param));
+			stubs.append(") @dynamic\n{\n\tunreachable(\"Not implemented\");\n}");
+		}
+		foreach (entry : declared_interfaces(interfaces[i]))
+		{
+			if (try parent = type_named_by(context, iface_sf, entry) && parent.kind == INTERFACE_DECL && !interfaces.contains(parent)) interfaces.push(parent);
+		}
+	}
+	return stubs.str_view();
+}

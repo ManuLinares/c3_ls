@@ -1,13 +1,6 @@
 module lsp::analysis::code_actions;
-
-import lsp::core;
-import lsp;
-import uri;
-import std::collections::list;
-import std::io;
-import std::io::file;
-import std::io::path;
-import std::collections::set;
+import analyzer, lsp, uri;
+import std::io, std::collections::list, std::collections::set;
 
 const String CMD_GENERATE_BINDINGS = "c3.generateBindings";
 <*
@@ -250,6 +243,37 @@ fn List{CandidateHeader} find_candidate_c_headers(LspProject* project, String mo
 }
 
 <*
+ Inserts, after the type declared at `pos`, stubs for the interface methods it lacks.
+*>
+fn CodeAction? implement_interface_methods(LspProject* project, Uri uri, LspPosition pos) @local
+{
+	SourceFile* sf = project.workspace.get_source_file_by_path(uri.path)!;
+	AnalyzerContext* context = project.workspace.ctx;
+	Location at = { (int)pos.line, (int)pos.character };
+	foreach (stmt : sf.ast.statements)
+	{
+		if (!stmt.range.contains(at) || stmt.kind == INTERFACE_DECL) continue;
+		String stubs = implementation::missing_method_stubs(context, stmt)!;
+		if (!stubs.len) return NOT_FOUND~;
+		// Keep a blank line before what follows the type.
+		String[] lines = sf.content.tsplit("\n");
+		sz next = (sz)stmt.range.end.line + 1;
+		if (next < lines.len && lines[next].trim().len) stubs = stubs.tconcat("\n");
+		LspPosition end = analysis::to_lsp_range(stmt.range).end;
+		TextEdit[] edits = alloc::new_array(tmem, TextEdit, 1);
+		edits[0] = { { end, end }, stubs };
+		TextDocumentEdit[] changes = alloc::new_array(tmem, TextDocumentEdit, 1);
+		changes[0] = { .textDocument = { .uri = uri.to_raw_string(tmem) }, .edits = edits };
+		return {
+			.title = "Implement missing interface methods",
+			.kind = "quickfix",
+			.edit = alloc::new(tmem, WorkspaceEdit, { .documentChanges = changes }),
+		};
+	}
+	return NOT_FOUND~;
+}
+
+<*
  Generates CodeAction items (Quick Fixes) for the requested range and diagnostics.
  Suggests automatic C binding generation whenever a missing module import is detected.
  @param project : "Pointer to LspProject."
@@ -268,6 +292,7 @@ fn CodeAction[]? get_code_actions(LspProject* project, Uri uri, CodeActionParams
 	}
 
 	String source_path = uri.path;
+	if (try stubs = implement_interface_methods(project, uri, params.range.start)) actions.push(stubs);
 
 	foreach (diag : params.context.diagnostics)
 	{
