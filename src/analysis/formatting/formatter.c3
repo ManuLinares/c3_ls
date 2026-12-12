@@ -1619,7 +1619,7 @@ fn bool same_code(AnalyzerContext* ctx, Token[] tokens, String formatted) @local
 <*
  The body `body` of a macro, a `{ }` block or an expression, formatted
  for display.
- @return? SYNTAX_ERROR : "if `body` does not parse as a function body"
+ @return? format_source!
 *>
 fn String? format_block(Allocator allocator, String body)
 {

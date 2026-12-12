@@ -54,7 +54,7 @@ struct Document
 
 <*
  Parses `raw_uri` and finds or creates the project owning it.
- @return? builtin::NOT_FOUND : "`raw_uri` is not a valid uri"
+ @return? uri::parse!
 *>
 fn Document? open_document(String raw_uri)
 {

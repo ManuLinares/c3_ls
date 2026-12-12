@@ -1,10 +1,12 @@
 module uri;
 import std::io, std::core::ascii;
 
-faultdef
-INVALID_SYNTAX,
-UNSUPPORTED_SCHEME,
-MALFORMED_HEX;
+excuse
+{
+	INVALID_SYNTAX,
+	UNSUPPORTED_SCHEME,
+	MALFORMED_HEX
+}
 
 struct Uri (Printable)
 {
@@ -34,12 +36,14 @@ fn bool Uri.equal(self, Uri other) @operator(==)
 }
 
 <*
-	Parses a file URI (e.g., file:///home/user/code/main.c3 or file:///C:/project/main.c3)
-	@return? INVALID_SYNTAX, UNSUPPORTED_SCHEME, MALFORMED_HEX
+ Parses a file URI (e.g., file:///home/user/code/main.c3 or file:///C:/project/main.c3)
+ @return? INVALID_SYNTAX : "if `raw_uri` has no scheme"
+ @return? UNSUPPORTED_SCHEME : "if the scheme is not `file`"
+ @return? MALFORMED_HEX : "if a `%` escape is not two hex digits"
 *>
 fn Uri? parse(Allocator allocator, String raw_uri) => @pool()
 {
-	sz scheme_bound = raw_uri.index_of("://")!;
+	sz scheme_bound = raw_uri.index_of("://") ?? INVALID_SYNTAX~!;
 	if (scheme_bound == 0) return INVALID_SYNTAX~;
 
 	String scheme = raw_uri[:scheme_bound];
