@@ -7,6 +7,7 @@ const String LAYOUT_PROBE_PREFIX = "__c3_align_";
 <*
  Whether `st` has layout attributes that need clang's field alignments: `#pragma pack`, `packed`
  or aligned fields.
+ @param [&in] st
 *>
 fn bool needs_layout_probe(CStruct* st) @local
 {
@@ -77,6 +78,7 @@ struct LayoutResolver @local
 <*
  Resolves record `index`, first resolving the anonymous records it holds by value, which may be
  declared after it when the record was forward-declared.
+ @require index >= 0
 *>
 fn RecordLayout* LayoutResolver.resolve(&self, sz index)
 {

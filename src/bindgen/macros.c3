@@ -283,6 +283,7 @@ fn String? macro_value_expr(Allocator allocator, Object* node, BindgenOptions op
 
 <*
  Whether a node's type, sugared or desugared, is a pointer, array or function type.
+ @param [&in] node
 *>
 fn bool is_indirect_type(Object* node) @local
 {

@@ -796,6 +796,7 @@ fn bool compute_record_bitfields(List{CField}* fields, int c_long_bits, bool ms_
  MS bitfield layout: a bitfield lives in a storage unit of its declared type, and a new unit starts
  when the declared type's size changes, when the field does not fit in the bits left, or after a
  zero-width bitfield.
+ @param [&inout] fields
 *>
 fn bool compute_ms_bitfields(List{CField}* fields, int c_long_bits) @local
 {
@@ -1350,6 +1351,7 @@ fn void ParseContext.parse_typedef_decl(&self, Object* node)
  Parses the top-level Clang TranslationUnitDecl JSON into a CTranslationUnit.
  Filters symbols to only those originating in the specified target header.
  Emits aliases for referenced external typedefs and records.
+ @param [&inout] tu
 *>
 fn void parse_clang_ast_json(
 	Allocator allocator,

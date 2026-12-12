@@ -456,6 +456,8 @@ fn void emit_bitfield_members(DString* sb, List{CField}* fields, sz start_idx, s
 <*
  Whether two bitfields go in one bitstruct: the same storage unit under MS layout, any adjacent
  bitfields under SysV.
+ @param [&in] first
+ @param [&in] other
 *>
 fn bool shares_storage_unit(CField* first, CField* other) @local
 {

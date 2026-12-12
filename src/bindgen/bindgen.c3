@@ -187,6 +187,7 @@ fn String deduce_package_dir(BindgenOptions options)
 <*
  Auto-discovers peer include directories under the target's parent directory.
  Windows Kits headers are configured by configure_windows_kit instead.
+ @param [&in] options
 *>
 fn void auto_discover_peer_includes(BindgenOptions* options)
 {
