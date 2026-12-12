@@ -323,6 +323,11 @@ fn bool decode_bytes_token(ParseContext* ctx, Token tok, DString* out) @local
 	if (is_b64)
 	{
 		char padding = digits.len() % 4 == 0 ? base64::DEFAULT_PAD : base64::NO_PAD;
+		// c3c ignores the unused low bits of the last char; the stdlib rejects them.
+		String data = digits.str_view().trim_right("=");
+		char unused_bits = data.len % 4 == 2 ? 0xF : data.len % 4 == 3 ? 0x3 : 0;
+		char last_value = data.len ? base64::STANDARD.reverse[data[^1]] : 0xFF;
+		if (unused_bits && last_value != 0xFF) digits[data.len - 1] = base64::STD_ALPHABET[last_value & ~unused_bits];
 		char[]? decoded = base64::decode(tmem, digits.str_view(), padding);
 		if (catch err = decoded)
 		{

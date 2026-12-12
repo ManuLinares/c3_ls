@@ -28,6 +28,21 @@ const char[] C = b64"SGVsbA" x"6f";
 	assert((String)bytes_of(mod, 3) == "Hello", "%s", bytes_of(mod, 3));
 }
 
+fn void nonzero_trailing_bits_accepted_like_c3c() @test
+{
+	String src = `module test_bytes;
+const char[] A = b64"SGV";
+const char[] B = b64"Zh==";
+`;
+	assert(diag_capture::errors_for(src).len == 0, "%s", diag_capture::errors_for(src));
+
+	AnalyzerContext* context = context::create(tmem);
+	context::process(context, src, "bytes.c3");
+	Module* mod = context.modules.get("test_bytes")!!;
+	assert((String)bytes_of(mod, 1) == "He", "%s", bytes_of(mod, 1));
+	assert((String)bytes_of(mod, 2) == "f", "%s", bytes_of(mod, 2));
+}
+
 fn void invalid_chunk_reported_at_its_token() @test
 {
 	String[2] srcs = {
