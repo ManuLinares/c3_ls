@@ -29,6 +29,7 @@ fn SemaContext* create(AnalyzerContext* context, Allocator alloc = tmem)
 }
 
 <*
+ @param [&inout] ctx
  @require ctx.context != null
 *>
 fn void analyze_source_file(SemaContext* ctx, SourceFile* sf)

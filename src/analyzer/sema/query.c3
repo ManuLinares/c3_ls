@@ -466,6 +466,7 @@ fn bool is_symbol_accessible_at(AnalyzerContext* context, SourceFile* sf, Locati
  Adds the module `m` that a prefix names to `candidates`; whether it ends
  the search of `resolve_module_for_prefix`: no `all` list is being filled,
  and `m` declares `symbol` or no symbol is asked for.
+ @param [&in] candidates
 *>
 fn bool settles(AnalyzerContext* context, SourceFile* sf, Location loc, Module* m, String symbol, List{Module*}* all, List{Module*}* candidates) @local
 {
@@ -1251,6 +1252,7 @@ fn String type_of_symbol(AnalyzerContext* context, SourceFile* sf, Node* sym, Lo
  The declaration an alias of a function or variable names, through aliases of
  aliases; `node` itself for anything else. An alias whose target can't be
  resolved, or that is part of a cycle, is returned as is.
+ @param [&in] node
 *>
 fn Node* aliased_declaration(AnalyzerContext* context, Node* node)
 {
@@ -1870,6 +1872,7 @@ fn String designated_value_type(AnalyzerContext* context, SourceFile* sf, Node*[
 
 <*
  Type initialized by the INITIALIZER_LIST_EXPR at `stack[idx]`, or "".
+ @require idx >= 0
 *>
 fn String initializer_list_type(AnalyzerContext* context, SourceFile* sf, Node*[] stack, sz idx) @local
 {
@@ -1991,6 +1994,7 @@ fn Node*? enclosing_switch(SourceFile* sf, Location loc)
  If `target` is the field identifier of a `.field` designator inside an
  initializer list, set `is_designator` and return the field declaration
  (null when the initialized type cannot be determined).
+ @param [&out] is_designator
 *>
 fn Node*? resolve_designator_field(AnalyzerContext* context, SourceFile* sf, Node* target, bool* is_designator)
 {
@@ -2331,6 +2335,7 @@ fn OperatorMatch operator_method(AnalyzerContext* context, SourceFile* sf, Strin
 
 <*
  Overload of `kind` declared on `type` itself; see `operator_method`.
+ @param [&in] context
 *>
 fn OperatorMatch declared_operator_method(AnalyzerContext* context, SourceFile* sf, String t, OverloadKind kind, bool reverse, String other, Location loc) @local
 {
@@ -2543,6 +2548,7 @@ fn bool is_signed(Type* t) @local => (t.kind >= TYPE_I8 && t.kind <= TYPE_I128) 
 <*
  The wider of two numeric types: floats over integers, more bits over fewer,
  and between signed and unsigned of equal size the unsigned one.
+ @param [&in] a
 *>
 fn Type* wider(Type* a, Type* b) @local
 {
@@ -2634,6 +2640,7 @@ fn String binary_type(AnalyzerContext* context, SourceFile* sf, BinaryExpr* be, 
 <*
  Type of the unary expression `ue`: `*` dereferences, `&` takes a pointer,
  `!` is bool, `-` and `~` use an overload or numeric promotion.
+ @param [&in] ue
 *>
 fn String unary_type(AnalyzerContext* context, SourceFile* sf, UnaryExpr* ue, Location loc) @local
 {
@@ -2880,6 +2887,7 @@ fn String substitute(String type, NullableGenerics generics, String[] args)
 <*
  Value `name` of the enum typing the argument of an `ed` value at `loc`,
  or null when `loc` is in no such argument.
+ @param [&in] ed
 *>
 fn Node*? find_enum_argument_value(AnalyzerContext* context, SourceFile* sf, EnumDecl* ed, String name, Location loc) @local
 {
@@ -3094,6 +3102,7 @@ fn Node*? resolve_symbol_at(AnalyzerContext* context, SourceFile* sf, Location l
  member access whose member it is, or null when it is no member.
  `overloads` receives every fitting method when more than one fits, as
  for a vector of a generic element.
+ @param [&in] target_node
 *>
 fn Node*? resolve_name(AnalyzerContext* context, SourceFile* sf, Node* target_node, AccessExpr* access, Location loc, List{Node*}* overloads = null)
 {

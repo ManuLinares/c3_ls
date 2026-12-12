@@ -87,6 +87,7 @@ fn String[] features_of(AnalyzerContext* ctx, SourceFile* sf)
 
 <*
  Sets the features enabled for `sf` in `ctx` to a copy of `features`.
+ @param [&in] ctx
 *>
 fn void set_features(AnalyzerContext* ctx, SourceFile* sf, String[] features)
 {
@@ -97,6 +98,7 @@ fn void set_features(AnalyzerContext* ctx, SourceFile* sf, String[] features)
 
 <*
  Adds `sf`, which another context parsed and owns, to `ctx`. Freeing it from `ctx` only removes it.
+ @param [&in] sf
 *>
 fn void register_borrowed(AnalyzerContext* ctx, SourceFile* sf)
 {

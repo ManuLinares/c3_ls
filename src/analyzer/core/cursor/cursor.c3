@@ -3,6 +3,7 @@ import analyzer, std::collections::list, std::io;
 
 <*
  Name of the declaration `node`.
+ @param [&in] node
 *>
 fn Ident*? decl_name(Node* node)
 {
@@ -13,6 +14,7 @@ fn Ident*? decl_name(Node* node)
 <*
  Type whose fields and methods a struct takes through its inline member `vd`.
  Only a member of a plain or generic type gives them, not a pointer, array, slice or vector.
+ @param [&in] vd
 *>
 fn String? inline_type(VarDecl* vd)
 {

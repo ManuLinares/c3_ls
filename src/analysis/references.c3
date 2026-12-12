@@ -84,6 +84,7 @@ fn Ident*? ref_name(Node* node)
 
 <*
  Declaration `ref`, the name token of non-declaration `node`, refers to.
+ @param [&in] node
 *>
 fn Node*? resolve_ref(RefCollectorContext* ctx, Node* node, Ident* ref) @local
 {

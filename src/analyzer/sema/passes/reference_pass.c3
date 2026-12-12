@@ -234,6 +234,7 @@ fn bool derives_from(AnalyzerContext* context, Node* expr, String name, List{Str
 <*
  Whether a module of the stdlib declares a feature, which means the stdlib's
  c3c checks that `@feat` and `$feat` name declared features.
+ @param [&in] context
 *>
 fn bool stdlib_declares_features(AnalyzerContext* context) @local
 {

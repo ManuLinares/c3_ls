@@ -62,6 +62,7 @@ fn String? expand_macro(AnalyzerContext* ctx, SourceFile* sf, CallExpr* call, Ma
  receiver of a method call, positional and named arguments, then defaults.
  Arguments that are not a single operand are parenthesized, as macro
  arguments are evaluated as a whole.
+ @param [&in] mac
 *>
 fn void bind_arguments(AnalyzerContext* ctx, SourceFile* sf, SourceFile* mf, CallExpr* call, MacroDecl* mac, HashMap{String, String}* args) @local
 {
@@ -98,6 +99,7 @@ fn String param_name(Node* param) @local
 
 <*
  Source of `expr` in `sf`, in parentheses unless it is a single operand.
+ @param [&in] expr
 *>
 fn String operand_text(SourceFile* sf, Node* expr) @local
 {

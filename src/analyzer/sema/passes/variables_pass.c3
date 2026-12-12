@@ -143,6 +143,7 @@ fn Type*? resolve_ast_type(SemaContext* ctx, Node* type_node)
 
 <*
  Type registered as `name`, such as `List{int}`, registering it on first use.
+ @param [&in] ctx
 *>
 fn Type*? type_named(SemaContext* ctx, String name) @local
 {

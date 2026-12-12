@@ -94,6 +94,7 @@ fn Node*? own_method(AnalyzerContext* context, Node* type, String name) @local
 
 <*
  Interface declaring the method `decl`.
+ @param [&in] decl
 *>
 fn Node*? owning_interface(AnalyzerContext* context, Node* decl) @local
 {
@@ -107,6 +108,7 @@ fn Node*? owning_interface(AnalyzerContext* context, Node* decl) @local
 
 <*
  Types implementing the interface at `pos`, or methods implementing the interface method there.
+ @param [&in] project
 *>
 fn LspLocation[]? find_implementations(LspProject* project, Uri uri, LspPosition pos)
 {
@@ -153,6 +155,7 @@ fn Node*[]? all_interfaces(AnalyzerContext* context, Node* type) @local
 <*
  Interface methods the method at `pos` implements; for anything else, its definition,
  the only place C3 declares it.
+ @param [&in] project
 *>
 fn LspLocation[]? find_declarations(LspProject* project, Uri uri, LspPosition pos)
 {

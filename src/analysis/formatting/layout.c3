@@ -17,6 +17,7 @@ fn bool holds_forced(WrapPoint* w, WrapMark[] marks) @local
  Column of `offset` in `text`, which starts at `start_col`. Newlines in
  `text` are inside raw strings or block comments: the text after one
  starts at column 0.
+ @require offset >= 0
 *>
 fn sz column_at(String text, sz offset, sz start_col) @local
 {

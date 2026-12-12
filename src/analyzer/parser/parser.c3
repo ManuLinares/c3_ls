@@ -223,6 +223,7 @@ fn void synchronize(ParseContext* ctx, SyncTarget target)
  Expression the tokens of `sf` within `range` form, parsed on their own so
  that the code around them, complete or not, does not change how they
  parse. Null unless they form exactly one expression.
+ @param [&in] sf
 *>
 fn Node* parse_expression(AnalyzerContext* context, SourceFile* sf, Range range)
 {
@@ -652,6 +653,7 @@ fn bool attach_contract(ParseContext* ctx, Node* node, Node* contract)
 
 <*
  An optional `NAME:` label before a statement, stored in `label`.
+ @param [&in] ctx
 *>
 fn void parse_label(ParseContext* ctx, Node* node, NullableIdent* label)
 {

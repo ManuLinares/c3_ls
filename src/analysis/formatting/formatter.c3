@@ -370,6 +370,7 @@ fn bool is_directive(Token tok, String name)
 
 <*
  Starts copying the source after the comment `tok` as written.
+ @param [&inout] ctx
 *>
 fn void pause_after(FormatterContext* ctx, Token tok)
 {
@@ -381,6 +382,7 @@ fn void pause_after(FormatterContext* ctx, Token tok)
 <*
  Replaces what was formatted since `pause_after` with the source up to
  `source_end`, without the indentation and line break before it.
+ @param [&inout] ctx
 *>
 fn void resume_at(FormatterContext* ctx, sz source_end)
 {
@@ -413,6 +415,7 @@ fn bool is_contract_start(Token[] tokens, sz index) => tokens[index].value.start
 <*
  Starts a new line of a doc comment holding `text`, after a space when
  it is prose, or a blank line.
+ @param [&inout] ctx
 *>
 fn void doc_line(FormatterContext* ctx, String text, bool prose = false)
 {
@@ -430,6 +433,7 @@ fn void doc_line(FormatterContext* ctx, String text, bool prose = false)
  space and is wrapped at max_line_length, never before a word starting
  with `@`, which would start a contract. Lines indented further, or
  with a tab, are kept as written.
+ @param [&inout] ctx
 *>
 fn void format_doc_prose(FormatterContext* ctx, String[] lines, String base_indent)
 {
@@ -512,6 +516,7 @@ fn sz literal_cut(String content, sz width) @local
  each description literal goes on its own line, cut after spaces to fit.
  Continuation lines align under the first literal with align_string_concat,
  else they are indented one level.
+ @param [&inout] ctx
 *>
 fn void format_contract(FormatterContext* ctx, DocContract contract)
 {
@@ -564,6 +569,8 @@ fn void format_contract(FormatterContext* ctx, DocContract contract)
 
 <*
  Appends the doc comment whose opening and closing tokens are at `first` and `last`.
+ @param [&inout] ctx
+ @require first >= 0
 *>
 fn void format_doc(FormatterContext* ctx, sz first, sz last)
 {
@@ -678,6 +685,7 @@ fn void end_line(FormatterContext* ctx)
 
 <*
  Ends the line after the current token unless a comment follows it there.
+ @param [&inout] ctx
 *>
 fn void end_line_before_code(FormatterContext* ctx)
 {
@@ -686,6 +694,7 @@ fn void end_line_before_code(FormatterContext* ctx)
 
 <*
  Ends the cases of a switch body or `$switch`.
+ @param [&inout] ctx
 *>
 fn void close_switch(FormatterContext* ctx)
 {
@@ -704,6 +713,7 @@ fn int lines_since_prev(FormatterContext* ctx, Token tok) => ctx.prev_token.kind
 <*
  Ends the line with `lines - 1` blank lines after it, as far as
  max_blank_line_between_statements allows, counting breaks already made.
+ @param [&inout] ctx
 *>
 fn void break_lines(FormatterContext* ctx, int lines)
 {
@@ -1545,6 +1555,7 @@ fn String? format_source(Allocator allocator, String source, FormatConfig config
 
 <*
  @return? CODE_CHANGED : "if formatting would change more than layout"
+ @param [&in] parsed
 *>
 fn String? format_parsed(Allocator allocator, String source, ParsedSource* parsed, FormatConfig config) @local
 {

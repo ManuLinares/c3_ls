@@ -421,6 +421,7 @@ fn void process_batch(LspMessage[] batch)
 <*
  Whether `batch[index]` is a request about a document that a later message of
  `batch` edits, so its answer would already be outdated.
+ @require index >= 0
 *>
 fn bool is_superseded_in(LspMessage[] batch, sz index)
 {

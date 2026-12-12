@@ -42,6 +42,7 @@ fn bool is_type(ParseContext* ctx)
 
 <*
  Index of the token after the group opened by `open` at `ctx.peek(i)`.
+ @param [&in] ctx
 *>
 fn int skip_group(ParseContext* ctx, int i, TokenKind open, TokenKind close) @local
 {

@@ -196,6 +196,7 @@ fn bool feat_enabled_with(AnalyzerContext* context, String[] features, SourceFil
 
 <*
  Whether `decl` is compiled for the context's target, for code in `caller`.
+ @param [&in] context
 *>
 fn bool feat_enabled(AnalyzerContext* context, SourceFile* caller, Node* decl) => feat_enabled_with(context, context.features, caller, decl);
 
@@ -404,6 +405,7 @@ fn bool compiled_for(AnalyzerContext* context, SourceFile* sf, Location loc, Nod
  The variants of the platform-specific declaration `decl`, itself first,
  that the code at `loc` in `sf` may be compiled with; `decl` alone when
  that code is compiled for the target.
+ @param [&in] out
 *>
 fn void usable_variants(AnalyzerContext* context, SourceFile* sf, Location loc, Node* decl, List{Node*}* out)
 {
@@ -432,6 +434,7 @@ macro @each_declaration(#map, String name; @body(entry))
  Every platform variant of `decl`: the declarations of the same name in its
  module, of the same kind, and for a method of the same receiver type. Adds
  nothing when `decl` has no other variant.
+ @param [&in] context
 *>
 fn void platform_variants(AnalyzerContext* context, Node* decl, List{Node*}* out)
 {
@@ -555,6 +558,7 @@ fn bool? CtCondition.value(&self, Node* expr, int depth)
 
 <*
  `TypeKind` name of `T` in the condition `T::kind`.
+ @param [&in] expr
 *>
 fn String? CtCondition.kind_of(&self, Node* expr)
 {

@@ -42,6 +42,7 @@ fn int utf16_units(String text)
 <*
  Location of byte `offset` in `text`, counted as the lexer counts: lines by
  '\n', columns in UTF-16 code units.
+ @require offset >= 0
 *>
 fn Location location_at(String text, sz offset)
 {

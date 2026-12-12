@@ -125,6 +125,7 @@ fn bool has_lparen_ahead(Context* ctx) @local
 
 <*
  Whether the completed word directly follows `=>`, so it starts an expression body.
+ @param [&in] ctx
 *>
 fn bool follows_arrow(Context* ctx) @local
 {
@@ -175,6 +176,7 @@ fn int append_placeholders(DString* out, CallParam[] params) @local
  trailing body gets a block holding the cursor.
  Parameters with defaults and variadic parameters are left out, so required
  parameters after a left-out one are named.
+ @param [&inout] format
 *>
 fn String call_insert_text(Context* ctx, String name, NodeArray params, bool is_method, NullableNode body_params, bool is_void, InsertTextFormat* format) @local
 {
@@ -258,6 +260,7 @@ fn String value_type(Node* node, String symbol_name) @local
 
 <*
  Leading part of a symbol's `sortText`.
+ @param [&in] ctx
 *>
 fn String rank_prefix(Context* ctx, String symbol_name, String node_type) @local
 {
@@ -341,6 +344,7 @@ fn void add_symbol_completion(
 <*
  Whether the cursor follows a `(` that no callee or keyword precedes, which
  opens a cast or a group: types rank first there, values still fit.
+ @param [&in] ctx
 *>
 fn bool may_open_cast(Context* ctx) @local
 {
@@ -517,6 +521,7 @@ fn void provide_keywords(Context* ctx, List{CompletionItem}* items)
 
 <*
  Labels of the statements enclosing `loc` that `jump` can name.
+ @param [&in] ctx
 *>
 fn void provide_labels(Context* ctx, List{CompletionItem}* items, Location loc, TokenKind jump) @local
 {
@@ -655,6 +660,7 @@ fn void provide_builtin_attributes_for_target(Context* ctx, List{CompletionItem}
 
 <*
  The contract tags c3c accepts before the declaration that follows the contract.
+ @param [&in] ctx
 *>
 fn void provide_contract_tags(Context* ctx, List{CompletionItem}* items) @local
 {
@@ -960,6 +966,7 @@ fn ChildVisitResult collect_locals_callback(Node* c, Node* p, void* user_data)
 
 <*
  Generic parameters in scope at the cursor.
+ @param [&in] ctx
 *>
 fn void provide_generic_params(Context* ctx, List{CompletionItem}* items) @local
 {
@@ -1117,6 +1124,7 @@ fn String module_qualifier(Context* ctx, Node* node, String decl_mod) @local
 
 <*
  Visible modules by their last path segment, the shortest qualifier.
+ @param [&in] ctx
 *>
 fn void provide_modules(Context* ctx, List{CompletionItem}* items) @local
 {
@@ -1143,6 +1151,7 @@ fn void provide_modules(Context* ctx, List{CompletionItem}* items) @local
  After `base::`, the next path segment of each visible module whose path
  holds `base` as whole segments: `lib::|` offers `mathx` of `lib::mathx`.
  Returns whether `base` names part of a visible module path.
+ @param [&in] ctx
 *>
 fn bool provide_submodules(Context* ctx, List{CompletionItem}* items, String base) @local
 {
@@ -1206,6 +1215,8 @@ fn void add_global_match(Context* ctx, List{GlobalMatch}* matches, String name, 
 
 <*
  Same order as `ranked_before` on the items the matches become.
+ @param [&in] a
+ @param [&in] b
 *>
 fn int ranked_match_before(GlobalMatch* a, GlobalMatch* b) @local
 {
@@ -1280,6 +1291,7 @@ macro void GlobalMatches.@add_callables(&self, Context* ctx, map, NodeKind kind,
 <*
  Matches the registry's types, and, unless `types_only`, its other aliases.
  Other modules must write an aliased function or variable as `module::name`.
+ @param [&in] ctx
 *>
 fn void GlobalMatches.add_types(&self, Context* ctx, bool types_only)
 {
@@ -1373,6 +1385,9 @@ fn void provide_global(Context* ctx, List{CompletionItem}* items)
  visible there (sema_first_is_preferred): the caller's own module first, then
  `@builtin`, then outside generic modules, then outside `std::core`. Its
  last rule, `@weak` aliases of the same type, is not modelled.
+ @param [&in] a
+ @param [&in] ctx
+ @param [&in] b
 *>
 fn bool preferred_over(Context* ctx, GlobalMatch* a, GlobalMatch* b) @local
 {
@@ -1449,6 +1464,7 @@ fn void provide_global_types_only(Context* ctx, List{CompletionItem}* items)
 <*
  Type of the expression `text` of `sf`, a view into its content, as the
  analyzer types the expression written there.
+ @param [&in] ctx
 *>
 fn String type_of_text(Context* ctx, SourceFile* sf, String text) @local
 {
@@ -1461,6 +1477,7 @@ fn String type_of_text(Context* ctx, SourceFile* sf, String text) @local
 <*
  Declared type of the parameter taking the argument at the cursor of the
  call `info` describes, or empty.
+ @param [&in] ctx
 *>
 fn String active_param_type(Context* ctx, SourceFile* sf, CallTargetInfo info) @local
 {
@@ -1479,6 +1496,7 @@ fn String active_param_type(Context* ctx, SourceFile* sf, CallTargetInfo info) @
  Whether the type access `base` of `ctx.sf` stands where a member reference
  like `Color.hex` is accepted: the initializer of `var $x`, the argument of
  `$reflect` or of an untyped `$` macro parameter.
+ @param [&in] ctx
 *>
 fn bool takes_member_ref(Context* ctx, String base) @local
 {
@@ -1507,6 +1525,7 @@ fn bool takes_member_ref(Context* ctx, String base) @local
 <*
  Type expected at the cursor inside an initializer list, or "". Queried at
  the token before the cursor: a list or `.a =` missing its value ends there.
+ @param [&in] ctx
 *>
 fn String initializer_slot_type(Context* ctx, SourceFile* sf) @local
 {
@@ -1518,6 +1537,7 @@ fn String initializer_slot_type(Context* ctx, SourceFile* sf) @local
 <*
  Struct, union or bitstruct whose fields the designators at the cursor
  name, or "".
+ @param [&in] ctx
 *>
 fn String designated_struct_at(Context* ctx, SourceFile* sf) @local
 {
@@ -1851,6 +1871,7 @@ fn void provide_enum_associated_params(List{CompletionItem}* items, Node* enum_n
 
 <*
  Fields already given a designator, `.name = ...`, in the initializer around `offset`.
+ @param [&in] sf
 *>
 fn void collect_already_set_fields(SourceFile* sf, sz offset, HashSet{String}* out_set) @local
 {
@@ -1906,6 +1927,7 @@ fn void collect_already_set_fields(SourceFile* sf, sz offset, HashSet{String}* o
 
 <*
  Offers the field `name` of `type_name`; in a designated initializer it inserts `.name = `.
+ @param [&in] ctx
 *>
 fn void add_field(Context* ctx, List{CompletionItem}* items, String type_name, String name, String detail) @local
 {
@@ -2556,6 +2578,7 @@ fn void collect_already_handled_cases(Node* switch_node, Location loc, HashSet{S
  Words left of the last `=` before `offset`, on its line and in its clause: each a run of adjacent
  tokens, as a view into the source, so comments between them are skipped. `Color c = ` gives
  `Color`, `c`.
+ @param [&in] sf
 *>
 fn String[] assignment_words(SourceFile* sf, sz offset) @local
 {
@@ -3032,6 +3055,7 @@ fn void resolve_item(LspProject* project, CompletionItem* item)
 <*
  Whether `offset` is inside the text of a string, character or bytes literal, an unterminated
  one included, where nothing is completed.
+ @param [&in] sf
 *>
 fn bool in_literal(SourceFile* sf, sz offset) @local
 {
@@ -3090,6 +3114,7 @@ fn int ranked_before(CompletionItem* a, CompletionItem* b) @local
  Whether the cursor is in a feature list: in the parentheses of `@feat(` or
  `$feat(`, or after `$featdef NAME =`. Read from the tokens, which a list
  being typed leaves incomplete.
+ @param [&in] ctx
 *>
 fn bool in_feature_list(Context* ctx) @local
 {
@@ -3126,6 +3151,7 @@ fn bool in_feature_list(Context* ctx) @local
 
 <*
  Feature names: those declared with `$featdef`, those set for the build, then c3c's built-in ones.
+ @param [&in] ctx
 *>
 fn void provide_features(Context* ctx, List{CompletionItem}* items) @local
 {

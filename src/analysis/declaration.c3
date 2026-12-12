@@ -75,6 +75,7 @@ fn String header(AnalyzerContext* ctx, Node* node, String name, GenericBinding b
 
 <*
  The alias written as the type of the variable `node`, when it stands for a `fn` type.
+ @param [&in] node
 *>
 fn Node*? fn_alias_of(AnalyzerContext* ctx, Node* node) @local
 {
@@ -142,6 +143,7 @@ fn String type_text(AnalyzerContext* ctx, NullableNode type) => node_text(ctx, t
 
 <*
  `node` as written in its file, on one line; its spelling when the parser made it.
+ @param [&in] node
 *>
 fn String node_text(AnalyzerContext* ctx, Node* node)
 {
@@ -182,6 +184,7 @@ fn String text(AnalyzerContext* ctx, Node* decl, bool single_line = false)
 
 <*
  Index of the last token before the body of `decl`, or of its last token when it has no body.
+ @param [&in] decl
 *>
 fn sz last_header_token(Token[] tokens, sz first, Node* decl) @local
 {

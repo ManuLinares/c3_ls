@@ -106,6 +106,7 @@ fn bool is_name_token(Token token) @local
  Offset in `sf` where the expression ending at `end` starts, such as `a.b(x)[i]` or `mod::f()`,
  found from the file's tokens; `end` when no expression ends there, or when the `.` before it
  starts a designator.
+ @param [&in] sf
 *>
 fn sz scan_base_expression_start(SourceFile* sf, sz end)
 {
@@ -175,6 +176,7 @@ struct CallTargetInfo
 
 <*
  The call whose argument list holds `offset` in `sf`, found from the file's tokens.
+ @param [&in] sf
 *>
 fn CallTargetInfo parse_call_context(SourceFile* sf, sz offset)
 {
@@ -283,6 +285,7 @@ fn sz token_offset(String text, Token token) => token.value.ptr - text.ptr;
 
 <*
  Number of tokens of `sf`, before its EOF, that start before `offset`.
+ @param [&in] sf
 *>
 fn sz tokens_before(SourceFile* sf, sz offset)
 {
@@ -306,6 +309,7 @@ fn sz tokens_before(SourceFile* sf, sz offset)
 
 <*
  Index of the `(`, `[` or `{` opening the bracket that closes at `close`, or -1.
+ @require close >= 0
 *>
 fn sz matching_open(Token[] tokens, sz close)
 {

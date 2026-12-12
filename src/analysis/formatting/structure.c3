@@ -141,6 +141,7 @@ fn void SyntaxTagger.wrap_before(&self, sz index, Node* group, WrapPriority prio
 
 <*
  Index of the bracket closing the `(`, `[` or `{` at `open`, or `tokens.len`.
+ @require open >= 0
 *>
 fn sz matching_close(Token[] tokens, sz open)
 {
@@ -157,6 +158,7 @@ fn sz matching_close(Token[] tokens, sz open)
 
 <*
  Tags the brace at `open` and the one closing it as generic arguments.
+ @param [&in] tagger
 *>
 fn void tag_generic_braces(SyntaxTagger* tagger, sz open) @local
 {
@@ -171,6 +173,7 @@ fn void tag_generic_braces(SyntaxTagger* tagger, sz open) @local
  Tags the header of the type declaration starting at `first`: the `(`
  of its interfaces or associated values, the `:` before its backing
  type, and the `{` opening its body.
+ @param [&in] tagger
 *>
 fn void tag_type_header(SyntaxTagger* tagger, sz first, TokenRole body) @local
 {
@@ -221,6 +224,8 @@ fn void wrap_list(SyntaxTagger* tagger, Node* group, NodeArray items, TokenKind 
 <*
  Flags the start and end of the declaration `node` and its `=`, or the
  values of an enum constant, for alignment.
+ @param [&in] tagger
+ @param [&in] node
 *>
 fn void tag_alignable(SyntaxTagger* tagger, Node* node, VarDecl* decl) @local
 {
@@ -270,6 +275,7 @@ fn void tag_alignable(SyntaxTagger* tagger, Node* node, VarDecl* decl) @local
 <*
  Wrap points before each string literal that continues the one before
  it, for the tokens from `first` to `last`.
+ @param [&in] tagger
 *>
 fn void tag_concatenations(SyntaxTagger* tagger, sz first, sz last) @local
 {
@@ -292,6 +298,8 @@ fn void tag_concatenations(SyntaxTagger* tagger, sz first, sz last) @local
 <*
  Tags the `&` before by-reference names in `node`, as in `&self` or
  `[&in]`, up to its attributes or `=`.
+ @param [&in] tagger
+ @param [&in] node
 *>
 fn void tag_reference_amps(SyntaxTagger* tagger, Node* node) @local
 {
@@ -306,6 +314,7 @@ fn void tag_reference_amps(SyntaxTagger* tagger, Node* node) @local
 <*
  Tags the `:` ending a `$for` or `$foreach` header, the first one from
  `index` on past `;` and the `)` closing a parenthesized header.
+ @param [&in] tagger
 *>
 fn sz tag_ct_header_colon(SyntaxTagger* tagger, sz index) @local
 {
@@ -485,6 +494,7 @@ fn ChildVisitResult tag_syntax(Node* node, Node* parent, void* data) @local
 <*
  What each of `tokens` is in the syntax of `sf`, which has the same
  tokens plus comments.
+ @param [&in] sf
 *>
 fn TokenSyntax token_syntax(Allocator allocator, SourceFile* sf, Token[] tokens)
 {
