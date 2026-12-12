@@ -362,6 +362,13 @@ fn void loop()
 		if (is_ready && running && !io_handler::has_pending())
 		{
 			project_manager.update_all();
+			// One file at a time, so a message arriving meanwhile waits for one file at most.
+			while (!io_handler::has_pending())
+			{
+				bool analyzed;
+				@pool() { analyzed = project_manager.analyze_next_stale(); };
+				if (!analyzed) break;
+			}
 		}
 	};
 }
@@ -386,6 +393,27 @@ fn void process_batch(LspMessage[] batch)
 			continue;
 		}
 		if (is_ready && message.method != DID_CHANGE) project_manager.update_all();
+		if (is_ready && message.id)
+		{
+			switch (message.method)
+			{
+				// Their answers draw on the analysis of every file.
+				case REFERENCES:
+				case RENAME:
+				case IMPLEMENTATION:
+				case WS_SYMBOL:
+				case PREPARE_CALL_HIER:
+				case CALL_INCOMING:
+				case CALL_OUTGOING:
+				case PREPARE_TYPE_HIER:
+				case TYPE_SUPERTYPES:
+				case TYPE_SUBTYPES:
+					project_manager.analyze_all_stale();
+				default:
+					String uri = message.document_uri();
+					if (uri.len) get_project_for_raw_uri(uri).analyze_stale(uri);
+			}
+		}
 		dispatch(message);
 	}
 }

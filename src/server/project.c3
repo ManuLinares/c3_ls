@@ -21,6 +21,8 @@ struct LspFile
 	int version;
 	bool is_library;
 	bool is_open;
+	<* Analyzed before declarations elsewhere changed; analyzed again when the server idles or a request needs it. *>
+	bool is_stale;
 }
 
 fn void LspFile.free(&self, Allocator allocator)
@@ -363,7 +365,7 @@ fn void LspProject.evict(&self, String path)
 	alloc::free(self.allocator, file);
 	(void)self.files.remove(path);
 	// The open files resolving names against its declarations are analyzed again.
-	if (declares) self.requeue_user_files();
+	if (declares) self.mark_user_files_stale();
 }
 
 fn void LspProject.save_file(&self, DocumentUri document) => @pool()
@@ -426,6 +428,55 @@ fn void LspProject.save_file(&self, DocumentUri document) => @pool()
 		};
 	}
 	foreach (path : paths) server::publish_diagnostics_for_path(path, &self.workspace);
+}
+
+<*
+ Marks every open user file to be analyzed again later, as after a declaration change that can affect them all.
+*>
+fn void LspProject.mark_user_files_stale(&self)
+{
+	self.files.@each(; path, file)
+	{
+		if (file && !file.is_library) file.is_stale = true;
+	};
+}
+
+<*
+ Analyzes the file of `document` again if it is stale.
+*>
+fn void LspProject.analyze_stale(&self, DocumentUri document)
+{
+	String? key = file_key(document);
+	if (catch key) return;
+	LspFile*? file = self.files.get(key);
+	if (catch file) return;
+	if (!file.is_stale) return;
+	self.process_queue.push({ .source_text = file.text, .uri = file.uri.path, .path = file.uri.path });
+	self.update();
+}
+
+<*
+ Analyzes one stale file again. Returns whether there was one.
+*>
+fn bool LspProject.analyze_next_stale(&self)
+{
+	LspFile* stale;
+	self.files.@each(; path, file)
+	{
+		if (!stale && file && file.is_stale) stale = file;
+	};
+	if (!stale) return false;
+	self.analyze_stale(stale.uri.path);
+	return true;
+}
+
+fn void LspProject.analyze_all_stale(&self)
+{
+	self.files.@each(; path, file)
+	{
+		if (file && file.is_stale) self.process_queue.push({ .source_text = file.text, .uri = file.uri.path, .path = file.uri.path });
+	};
+	self.update();
 }
 
 <*
@@ -721,11 +772,10 @@ fn void LspProject.update(&self)
 
 	// Pass 1: Parse and register all AST nodes across queued files into global workspace registry.
 	// Imports and names resolve against the declarations of every file, so when a file's declarations
-	// change the other open files are analyzed again too.
+	// change the other open files become stale.
 	bool declarations_changed;
-	for (sz i = 0; i < latest.len(); i++)
+	foreach (f : latest)
 	{
-		FileInput f = latest[i];
 		String target_path = f.path.len > 0 ? f.path : f.uri;
 		String[] old_declarations = self.declarations(target_path);
 		String text = f.source_text;
@@ -753,13 +803,7 @@ fn void LspProject.update(&self)
 		}
 		if (declarations_changed || old_declarations == self.declarations(target_path)) continue;
 		declarations_changed = true;
-		self.files.@each(; path, file)
-		{
-			if (file && !file.is_library && queued.add(file.uri.path))
-			{
-				latest.push({ .source_text = file.text, .uri = file.uri.path, .path = file.uri.path });
-			}
-		};
+		self.mark_user_files_stale();
 	}
 	FileInput[] files = latest.array_view();
 
@@ -769,6 +813,7 @@ fn void LspProject.update(&self)
 		if (f.is_library) continue;
 		String target_path = f.path.len > 0 ? f.path : f.uri;
 		self.workspace.analyze_file(target_path);
+		if (try file = self.files.get(target_path)) file.is_stale = false;
 	}
 
 	HashSet{String} published_paths;

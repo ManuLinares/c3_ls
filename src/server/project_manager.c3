@@ -367,3 +367,24 @@ fn void ProjectManager.update_all(&self)
 		}
 	};
 }
+
+<*
+ Analyzes one stale file of any project again. Returns whether there was one.
+*>
+fn bool ProjectManager.analyze_next_stale(&self)
+{
+	bool analyzed;
+	self.@each_project(; LspProject* proj)
+	{
+		if (!analyzed) analyzed = proj.analyze_next_stale();
+	};
+	return analyzed;
+}
+
+fn void ProjectManager.analyze_all_stale(&self)
+{
+	self.@each_project(; LspProject* proj)
+	{
+		proj.analyze_all_stale();
+	};
+}
